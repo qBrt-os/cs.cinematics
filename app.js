@@ -80,10 +80,11 @@ function validProject(project) {
         !validClipOptions(s))) {
     throw new Error('Invalid sequences');
   }
-  return { version: 1, demo, sequences: project.sequences.map(splitVoiceMute) };
+  return { version: 1, demo, sequences: project.sequences.map(normalizeClipSettings) };
 }
 
-function splitVoiceMute({ mutePlayerVoices, ...settings }) {
+function normalizeClipSettings({ mutePlayerVoices, ...settings }) {
+  if (settings.hudMode === 'player') settings.hudMode = 'demo';
   if (mutePlayerVoices !== undefined) {
     settings.muteVoiceChat ??= mutePlayerVoices;
     settings.muteGameCallouts ??= mutePlayerVoices;
@@ -416,7 +417,7 @@ async function request(req, res) {
     }
     if (url.pathname === '/api/clip-presets' && ['GET', 'POST'].includes(req.method)) {
       const saved = fs.existsSync(presetsFile) ? readJson(presetsFile) : [];
-      const presets = new Map(saved.map(([name, settings]) => [name, splitVoiceMute(settings)]));
+      const presets = new Map(saved.map(([name, settings]) => [name, normalizeClipSettings(settings)]));
       if (req.method === 'GET') return json(res, 200, { presets: [...presets] });
       const { name, settings } = await bodyJson(req);
       if (typeof name !== 'string' || !name.trim() || name.length > 40) throw new Error('Enter a preset name of up to 40 characters.');
@@ -425,7 +426,7 @@ async function request(req, res) {
         if (!settings || !Object.keys(settings).length || Object.keys(settings).some(key => !clipOptions.includes(key)) ||
             !validClipOptions(settings)) throw new Error('Invalid clip preset settings.');
         if (!presets.has(name) && presets.size >= 100) throw new Error('The workspace can store up to 100 clip presets.');
-        presets.set(name, splitVoiceMute(settings));
+        presets.set(name, normalizeClipSettings(settings));
       }
       fs.mkdirSync(projectDir, { recursive: true });
       const temp = presetsFile + '.tmp';
@@ -465,7 +466,7 @@ async function request(req, res) {
       const controller = new AbortController();
       const session = { status: 'Starting', message: 'Launching CS2 and HLAE.', folder, controller };
       cinematic = session;
-      cinematicSession(demo, { ...settings, ...splitVoiceMute(clip), tick: input.tick },
+      cinematicSession(demo, { ...settings, ...normalizeClipSettings(clip), tick: input.tick },
         folder, controller.signal, () => {
         if (session.status === 'Starting') Object.assign(session, { status: 'Running', message: 'Camera and recording controls are in CS2.' });
       }).then(() => {
@@ -518,7 +519,7 @@ async function request(req, res) {
       const name = url.searchParams.get('name') || '';
       if (!/^[\w.-]+\.json$/.test(name)) throw new Error('Invalid project name');
       const project = readJson(path.join(projectDir, name));
-      if (Array.isArray(project.sequences)) project.sequences = project.sequences.map(splitVoiceMute);
+      if (Array.isArray(project.sequences)) project.sequences = project.sequences.map(normalizeClipSettings);
       return json(res, 200, project);
     }
     if (req.method === 'POST' && url.pathname === '/api/project') {

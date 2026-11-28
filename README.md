@@ -16,7 +16,7 @@ Render, overlay, Cinematic, and clip creation preferences are saved in a browser
 
 ### If Native player HUD is unavailable
 
-Setup and the in-app HUD controls show the reason. This mode requires **CS2 Steam build `26879581`** and the exact DLL from WangChuDi prerelease 111. If the installed build differs, choose **Player-style demo HUD** with a version of HLAE compatible with your game build. If Cinematics cannot find your CS2 build, set `CINEMATICS_CS2` as described below.
+Setup and the in-app HUD controls show the reason. This mode requires **CS2 Steam build `26879581`** and the exact DLL from WangChuDi prerelease 111. If the installed build differs, choose **Demo HUD** with a version of HLAE compatible with your game build. If Cinematics cannot find your CS2 build, set `CINEMATICS_CS2` as described below.
 
 ## Manual capture tool setup
 
@@ -59,7 +59,7 @@ When a clip with radio enabled follows a muted clip, Cinematics opens a fresh CS
 
 **Add to queue** adds an offline capture job. Each job loads the replay once and records its clips in one CS2 session. Choose MP4 video or an uncompressed image sequence in **Advanced render settings**. Recording settings can request a separate EXR depth layer. MP4 capture uses HLAE and FFmpeg, then muxes game audio if enabled. **Concatenate clips** also writes a joined MP4 and, when enabled, a joined input overlay. Close any existing CS2 session before starting a capture job.
 
-In **Clip settings → Interface**, choose **Native player HUD** to use the WangChuDi HLAE fork's in-game HUD. Check **Hide Native HUD radar** to hide the radar. **Player-style demo HUD** uses CS2's standard replay HUD with a round radar and a simplified team counter. Capture hides the playback controls and TrueView status independently of the selected HUD. [Fork feature guide](https://github.com/WangChuDi/advancedfx/blob/078ab89d96a106fbd8ace449b1b77b4aa06009b1/README.md)
+The default **Demo HUD** uses CS2's standard replay layout. In **Clip settings → Interface**, choose **Native player HUD** to use the WangChuDi HLAE fork's in-game HUD. Check **Hide Native HUD radar** to hide the radar. Capture hides the playback controls and TrueView status independently of the selected HUD. [Fork feature guide](https://github.com/WangChuDi/advancedfx/blob/078ab89d96a106fbd8ace449b1b77b4aa06009b1/README.md)
 
 Enable **Permanent death notices** under **Interface** to carry the kill feed across consecutive enabled clips with the same player filter. Cinematics fast-forwards through long gaps at up to 8× to preserve the feed, then returns to normal speed before the next clip warms up. Under **Kill feed players**, select the players whose kills and deaths you want in the feed. **Show all players** restores the full feed. In **Recording**, **Mute game music** silences music while keeping effects and voices. Cinematic has the same options and a POV player selector for the native HUD. [HLAE death notice controls](https://github.com/advancedfx/advancedfx/wiki/Source2:mirv_deathmsg)
 

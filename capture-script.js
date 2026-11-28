@@ -14,6 +14,7 @@
   let fastForwarding = false;
   let feedStart;
   let clearNotices;
+  let clearPrerollNoticesAt;
   let deathNoticeLifetime;
   let noticeFilter = '';
   let started;
@@ -46,11 +47,25 @@
       continuingFeed && tick >= clip.startTick ? feedStart : undefined;
     const rebuildFeed = rebuildFrom !== undefined;
     seekTick = rebuildFeed ? Math.min(rebuildFrom, warmupTick) : continuingFeed ? tick : warmupTick;
-    const jumps = rebuildFeed || (!continuingFeed &&
+    let jumps = rebuildFeed || (!continuingFeed &&
       (seekTick > tick + 1 || (index > 0 ? seekTick < tick - 1 : clip.startTick < tick)));
     clearNotices = filterChanged || rebuildFeed || (feedStart !== undefined && !continuingFeed);
     if (!clip.permanentDeathNotices) feedStart = undefined;
     else if (!continuingFeed || rebuildFeed) feedStart = jumps ? seekTick : Math.max(tick, seekTick);
+    clearPrerollNoticesAt = undefined;
+    if (jumps && clip.nativeHud) {
+      // A seek reloads the native HUD. Let it update while the demo plays.
+      const earlierWarmup = Math.max(1, warmupTick - 2 * 64);
+      if (!rebuildFeed && seekTick > tick && earlierWarmup <= tick) {
+        jumps = false;
+        seekTick = tick;
+      } else {
+        warmupTick = earlierWarmup;
+        seekTick = Math.min(seekTick, warmupTick);
+      }
+      // Keep the permanent kill feed anchored to its configured start across capture sessions.
+      if (feedStart !== undefined && seekTick < feedStart) clearPrerollNoticesAt = feedStart;
+    }
     if (deathNoticeLifetime !== clip.deathNoticeLifetime) {
       deathNoticeLifetime = clip.deathNoticeLifetime;
       mirv.exec('mirv_deathmsg lifetime ' + (deathNoticeLifetime ?? 'default'));
@@ -136,6 +151,10 @@
       }
       if (tick < warmupTick) return;
       phase = 'selecting';
+    }
+    if (clearPrerollNoticesAt !== undefined && tick >= clearPrerollNoticesAt) {
+      mirv.exec('mirv_deathmsg clear');
+      clearPrerollNoticesAt = undefined;
     }
     if (phase === 'selecting' && tick < clip.endTick) {
       for (let slot = 1; slot <= 64; slot++) {

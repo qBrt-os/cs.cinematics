@@ -53,17 +53,8 @@ const radioMuted = sequence => Boolean(sequence.muteGameCallouts ?? sequence.mut
 const roundRadioEvents = ['CTWin', 'TWin', 'RoundDraw'].map(result => `Announcer.${result}.CS2_Classic`);
 
 function hudCommands(sequence) {
-  const commands = [];
-  const mode = sequence.hudMode ?? (sequence.deathNoticesOnly === true ? 'notices' :
-    sequence.deathNoticesOnly === false ? 'demo' : undefined);
-  if (mode !== undefined) commands.push(`cl_draw_only_deathnotices ${Number(mode === 'notices')}`);
-  if (mode === 'player') commands.push(
-    'cl_spec_show_bindings 0',
-    'cl_radar_square_when_spectating 0',
-    'cl_radar_square_always 0',
-    'cl_radar_show_all_players_when_spectating 0',
-    'cl_teamcounter_playercount_instead_of_avatars 1',
-  );
+  const mode = sequence.hudMode ?? (sequence.deathNoticesOnly === true ? 'notices' : 'demo');
+  const commands = [`cl_draw_only_deathnotices ${Number(mode === 'notices')}`];
   if (sequence.muteMusic) commands.push('snd_musicvolume 0');
   if (sequence.muteVoiceChat ?? sequence.mutePlayerVoices) commands.push('snd_voipvolume 0');
   if (radioMuted(sequence)) {

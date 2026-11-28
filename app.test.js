@@ -54,10 +54,12 @@ test('uses the configured FFmpeg path and keeps sampling distinct from output FP
 });
 
 test('handles HUD modes and reads booleans from older jobs', () => {
+  const demoHud = ['cl_draw_only_deathnotices 0'];
+  assert.deepEqual(hudCommands({}), demoHud);
   assert.deepEqual(hudCommands({ deathNoticesOnly: true }), ['cl_draw_only_deathnotices 1']);
-  assert.deepEqual(hudCommands({ deathNoticesOnly: false }), ['cl_draw_only_deathnotices 0']);
-  assert.deepEqual(hudCommands({ hudMode: 'demo', deathNoticesOnly: true }), ['cl_draw_only_deathnotices 0']);
-  assert(hudCommands({ hudMode: 'player' }).includes('cl_radar_show_all_players_when_spectating 0'));
+  assert.deepEqual(hudCommands({ deathNoticesOnly: false }), demoHud);
+  assert.deepEqual(hudCommands({ hudMode: 'demo', deathNoticesOnly: true }), demoHud);
+  assert.deepEqual(hudCommands({ hudMode: 'player' }), demoHud);
   assert.deepEqual(hudCommands({ hudMode: 'native', deathNoticesOnly: true }), ['cl_draw_only_deathnotices 0']);
   assert.deepEqual(hudCommands({ hudMode: 'native', muteMusic: true }), ['cl_draw_only_deathnotices 0', 'snd_musicvolume 0']);
   const muteCallouts = ['mirv_cvar_unhide_all', 'snd_setmixer VO vol 0', 'snd_setmixer voip vol 1',
@@ -180,6 +182,48 @@ test('records two clips in one playback, waiting for closure before seeking back
   assert.equal(commands.filter(cmd => cmd === 'mirv_streams record start').length, 2);
   assert.equal(commands.filter(cmd => cmd === 'mirv_pov 1').length, 1);
   assert.equal(commands.filter(cmd => cmd === 'quit').length, 1);
+});
+
+test('adds native HUD preroll for each actual seek and leaves continuous playback alone', () => {
+  const first = { steamId: '76561199236203064', startTick: 600, endTick: 664, nativeHud: true, commands: [],
+    cameraCommands: [], radarCommands: [], killfeedCommands: [], reset: ['mirv_pov 0'], cleanup: [] };
+  const second = { ...first, startTick: 1000, endTick: 1064, permanentDeathNotices: true };
+  const third = { ...first, startTick: 1128, endTick: 1192, permanentDeathNotices: true };
+  const fourth = { ...first, startTick: 1320, endTick: 1384 };
+  const { commands, frame, onStart, onEnd } = captureHarness({
+    warmup: 64, commands: [], hidePlaybackHud: [], clips: [first, second, third, fourth]
+  });
+  const record = (clip, preroll) => {
+    const setup = commands.length;
+    frame(preroll);
+    frame(preroll + 1);
+    assert(commands.slice(setup).includes('mirv_pov 1'));
+    if (clip === second) {
+      frame(935);
+      assert(!commands.slice(setup).includes('mirv_deathmsg clear'));
+      frame(936);
+      assert(commands.slice(setup).includes('mirv_deathmsg clear'));
+    }
+    frame(clip.startTick - 1);
+    assert(!commands.slice(setup).includes('demo_pause'));
+    assert(!commands.slice(setup).includes('mirv_streams record start'));
+    frame(clip.startTick);
+    assert.equal(commands.at(-1), 'mirv_streams record start');
+    onStart();
+    frame(clip.endTick);
+    onEnd();
+    frame(clip.endTick, 1000);
+  };
+  frame(65);
+  assert.equal(commands.at(-1), 'demo_gototick 408');
+  record(first, 408);
+  assert.deepEqual(commands.slice(-2), ['demo_gototick 808', 'demo_resume']);
+  record(second, 808);
+  assert.deepEqual(commands.slice(-2), ['mirv_pov 0', 'demo_resume']);
+  record(third, 1064);
+  assert.deepEqual(commands.filter(command => command.startsWith('demo_gototick')), ['demo_gototick 408', 'demo_gototick 808']);
+  record(fourth, 1256);
+  assert.equal(commands.at(-1), 'quit');
 });
 
 test('restores radio in a new session and rebuilds a continuing permanent kill feed', () => {
