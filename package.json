@@ -1,0 +1,12 @@
+{
+  "name": "cs-cinematics",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "start": "node app.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@laihoe/demoparser2": "0.42.3"
+  }
+}

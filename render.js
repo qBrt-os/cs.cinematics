@@ -1,0 +1,570 @@
+const fs = require('node:fs/promises');
+const { existsSync, readFileSync } = require('node:fs');
+const { createHash } = require('node:crypto');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const { setTimeout: wait } = require('node:timers/promises');
+const { parseTicks } = require('@laihoe/demoparser2');
+
+const programs = path.join(process.env.LOCALAPPDATA || '', 'Programs', 'cs.chrono');
+const ffmpeg = process.env.CINEMATICS_FFMPEG || path.join(programs, 'ffmpeg', 'bin', 'ffmpeg.exe');
+const localHlae = path.join(__dirname, '.tools', 'hlae-2.193.2', 'HLAE.exe');
+const povHlae = path.join(__dirname, '.tools', 'hlae-pov-2.193.2', 'HLAE.exe');
+const hlae = process.env.CINEMATICS_HLAE || localHlae;
+const cs2 = process.env.CINEMATICS_CS2 || path.join(process.env['PROGRAMFILES(X86)'] || 'C:\\Program Files (x86)',
+  'Steam', 'steamapps', 'common', 'Counter-Strike Global Offensive', 'game', 'bin', 'win64', 'cs2.exe');
+const source2Hook = launcher => path.join(path.dirname(launcher), 'x64', 'AfxHookSource2.dll');
+const ffprobe = path.join(path.dirname(ffmpeg), 'ffprobe.exe');
+const povBuild = '26879581';
+const povHookHash = '6d3b9c5fb9a7a72b0a39e452993126adcfb15cf58326a0783157536d18cbfccb';
+
+function nativeHudStatus(launcher = povHlae, game = cs2) {
+  const unavailable = reason => ({ available: false, reason });
+  if (!existsSync(launcher)) return unavailable('The portable WangChuDi HLAE build is missing.');
+  const manifest = path.resolve(path.dirname(game), '../../../../../appmanifest_730.acf');
+  let gameBuild;
+  try { gameBuild = readFileSync(manifest, 'utf8').match(/"buildid"\s+"(\d+)"/)?.[1]; } catch {}
+  if (gameBuild !== povBuild) {
+    return unavailable(`This native HUD build requires CS2 Steam build ${povBuild}. Installed build ${gameBuild || 'unknown'}.`);
+  }
+  try {
+    const sha = createHash('sha256').update(readFileSync(source2Hook(launcher))).digest('hex');
+    if (sha !== povHookHash) return unavailable('The native HUD hook does not match the verified WangChuDi release.');
+  } catch { return unavailable('The WangChuDi Source 2 hook is missing.'); }
+  return { available: true };
+}
+
+function captureLauncher(nativeHud) {
+  if (!nativeHud) return hlae;
+  const available = nativeHudStatus();
+  if (!available.available) throw new Error(available.reason);
+  return povHlae;
+}
+const hidePlaybackHud = [
+  'demo_ui_mode 0',
+  'cl_trueview_show_status 0',
+  'mirv_panorama panelStyle panelId=trueview_row opacity=0',
+  'mirv_panorama panelStyle panelClassName=CSGOHudDemoPlayback opacity=0',
+];
+
+function hudCommands(sequence) {
+  const commands = [];
+  const mode = sequence.hudMode ?? (sequence.deathNoticesOnly === true ? 'notices' :
+    sequence.deathNoticesOnly === false ? 'demo' : undefined);
+  if (mode !== undefined) commands.push(`cl_draw_only_deathnotices ${Number(mode === 'notices')}`);
+  if (mode === 'player') commands.push(
+    'cl_spec_show_bindings 0',
+    'cl_radar_square_when_spectating 0',
+    'cl_radar_square_always 0',
+    'cl_radar_show_all_players_when_spectating 0',
+    'cl_teamcounter_playercount_instead_of_avatars 1',
+  );
+  if (sequence.muteMusic) commands.push('snd_musicvolume 0');
+  return commands;
+}
+
+const radarPanel = 'mirv_panorama panelStyle panelId=HudRadar';
+function radarCommands({ hudMode, hideRadar }) {
+  if (hudMode !== 'native' || hideRadar === undefined) return [];
+  return [`cl_drawhud_force_radar ${hideRadar ? -1 : 0}`, `${radarPanel} opacity=${hideRadar ? 0 : 1}`];
+}
+
+function killfeedCommands(playerIds = []) {
+  if (!playerIds.length) return [];
+  return ['mirv_deathmsg filter add block=1', ...[...new Set(playerIds)].sort().flatMap(id => [
+    `mirv_deathmsg filter add attackerMatch=x${id} block=0`,
+    `mirv_deathmsg filter add victimMatch=x${id} block=0`,
+  ])];
+}
+
+function deathNoticeLifetime(sequence) {
+  return sequence.permanentDeathNotices ? 86400 : sequence.deathNoticeSeconds;
+}
+
+function gamePath(file) {
+  if (!path.isAbsolute(file) || /[\x00-\x1f";{}]/.test(file)) throw new Error('Unsupported path for CS2 capture');
+  return file.replaceAll('\\', '/');
+}
+
+function run(exe, args, { signal, timeout, cwd, env, launcher = false } = {}) {
+  signal?.throwIfAborted();
+  return new Promise((resolve, reject) => {
+    const child = spawn(exe, args, { cwd, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    let failure;
+    child.stdout.on('data', data => { stdout = (stdout + data).slice(-32000); });
+    child.stderr.on('data', data => { stderr = (stderr + data).slice(-32000); });
+    const stop = reason => {
+      failure ||= reason;
+      child.kill();
+    };
+    const abort = () => stop(signal.reason);
+    signal?.addEventListener('abort', abort, { once: true });
+    const timer = timeout && setTimeout(() => stop(new Error(`${path.basename(exe)} timed out`)), timeout);
+    child.on('error', error => { failure ||= error; });
+    if (launcher) child.on('exit', () => {
+      child.stdout.destroy();
+      child.stderr.destroy();
+    });
+    child.on('close', code => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', abort);
+      if (failure) reject(failure);
+      else if (code !== 0) reject(new Error(`${path.basename(exe)} exited with ${code}. ${stderr.trim().slice(-1500)}`));
+      else resolve(stdout);
+    });
+  });
+}
+
+async function findGame(signal) {
+  const data = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+    'Get-Process -Name cs2 -ErrorAction SilentlyContinue | ForEach-Object { "{0} {1} {2}" -f $_.Id,$_.StartTime.ToUniversalTime().Ticks,$_.Path }; exit 0'],
+  { signal, timeout: 10000 });
+  return data.trim().split(/\r?\n/).filter(Boolean).map(line => {
+    const [, pid, start, executable] = /^(\d+) (\d+) (.*)$/.exec(line) || [];
+    return { pid: Number(pid), start, executable };
+  });
+}
+
+async function waitForCapture(launcher, args, duration, signal, report, observe, cinematicTakes) {
+  if ((await findGame(signal)).length) throw new Error('Close the running CS2 window before starting capture.');
+  let game;
+  await run(launcher, args, { signal, cwd: path.dirname(launcher), launcher: true, timeout: 20000,
+    env: report ? { ...process.env, FFREPORT: `file=${gamePath(report).replaceAll(':', '\\:')}:level=32` } : undefined });
+  try {
+    const launchDeadline = Date.now() + 15000;
+    const finishDeadline = duration === null ? Infinity : Date.now() + 120000 + duration * 12000;
+    while (Date.now() < finishDeadline) {
+      signal.throwIfAborted();
+      const found = await findGame(signal);
+      if (!game) {
+        game = found.find(item => item.executable?.toLowerCase() === cs2.toLowerCase());
+        if (!game && Date.now() > launchDeadline) break;
+      } else if (!found.some(item => item.pid === game.pid && item.start === game.start)) return;
+      observe(game);
+      await wait(650, undefined, { signal });
+    }
+    if (!game) throw new Error('HLAE did not launch the configured CS2 executable.');
+    throw new Error('CS2 did not complete the capture before the timeout.');
+  } finally {
+    if (game) {
+      const stillRunning = async () => (await findGame()).some(item => item.pid === game.pid && item.start === game.start);
+      if (await stillRunning()) {
+        const action = command => run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+          `$p = Get-Process -Id ${game.pid} -ErrorAction SilentlyContinue; if ($p -and $p.StartTime.ToUniversalTime().Ticks -eq ${game.start}) { ${command} }`],
+        { timeout: 10000 });
+        if (cinematicTakes) {
+          await action('if ($p.CloseMainWindow()) { $p.WaitForExit(8000) }');
+          if (await stillRunning()) {
+            if (existsSync(cinematicTakes)) throw new Error('CS2 is still open. Finish recording and close it from the game to keep the take.');
+            await action('Stop-Process -InputObject $p -Force; $p.WaitForExit(5000)');
+          }
+        } else {
+          await action('Stop-Process -InputObject $p -Force');
+        }
+        if (await stillRunning()) throw new Error('The CS2 session is still open.');
+      }
+    }
+  }
+}
+
+async function probe(file, signal) {
+  return JSON.parse(await run(ffprobe, ['-v', 'error', '-show_streams', '-of', 'json', file], { signal, timeout: 15000 }));
+}
+
+async function configureHlaeFfmpeg(launcher = hlae) {
+  if (launcher !== localHlae && launcher !== povHlae) return;
+  // Keep the FFmpeg reference inside the workspace's portable HLAE installation.
+  const ini = path.join(path.dirname(launcher), 'ffmpeg', 'ffmpeg.ini');
+  await fs.mkdir(path.dirname(ini), { recursive: true });
+  const content = '\uFEFF[Ffmpeg]\r\nPath=' + path.resolve(ffmpeg) + '\r\n';
+  await fs.writeFile(ini, Buffer.from(content, 'utf16le'));
+}
+
+function launchReplay(launcher, profile, script, settings) {
+  const cli = `-insecure -afxDisableSteamStorage -novid -sw -width ${settings.width} -height ${settings.height} ` +
+    `+mirv_script_load "${gamePath(script)}"`;
+  return ['-noConfig', '-customLoader', '-noGui', '-autoStart', '-hookDllPath', source2Hook(launcher),
+    '-programPath', cs2, '-addEnv', 'USRLOCALCSGO=' + profile, '-cmdLine', cli];
+}
+
+async function cinematicSession(demo, settings, folder, signal, onRunning) {
+  const nativeHud = settings.hudMode === 'native';
+  const launcher = captureLauncher(nativeHud);
+  for (const file of [cs2, launcher, source2Hook(launcher), ffmpeg]) {
+    if (!(await fs.stat(file).catch(() => null))?.isFile()) throw new Error(`Missing capture tool: ${file}`);
+  }
+  await configureHlaeFfmpeg(launcher);
+  const profile = path.join(folder, 'cs2-profile');
+  const script = path.join(folder, 'cinematic.js');
+  const takes = path.join(folder, 'takes');
+  await fs.mkdir(profile, { recursive: true });
+  const commands = [
+    'cl_trueview_show_status 0',
+    ...(settings.permanentDeathNotices ? [`mirv_deathmsg lifetime ${deathNoticeLifetime(settings)}`] : []),
+    ...killfeedCommands(settings.killfeedPlayerIds),
+    'mirv_streams add normal cinematic',
+    'mirv_streams edit cinematic settings afxFfmpegYuv420p',
+    `mirv_streams record fps ${settings.fps}`,
+    `mirv_streams record startMovieWav ${Number(settings.audio)}`,
+    `mirv_streams record name "${gamePath(takes)}"`,
+    'bind F5 "mirv_campath add"',
+    'bind F6 "mirv_input end; mirv_campath enabled 1"',
+    'bind F7 "demo_ui_mode 0; cl_trueview_show_status 0; mirv_streams record start"',
+    'bind F8 "mirv_streams record end"',
+    'bind F9 "mirv_campath enabled 0; mirv_input camera"',
+    `playdemo "${gamePath(demo)}"`,
+  ];
+  const data = `const cinematic = ${JSON.stringify({ tick: settings.tick, commands,
+    povSteamId: nativeHud ? settings.povSteamId : undefined, hud: hudCommands(settings),
+    radarCommands: radarCommands(settings), hidePlaybackHud })};\n`;
+  await fs.writeFile(script, data + `
+{
+  let phase = 'loading';
+  mirv.events.recordStart.on('cinematics-editor', () => {
+    for (const command of cinematic.radarCommands) mirv.exec(command);
+    for (const command of cinematic.hidePlaybackHud) mirv.exec(command);
+  });
+  mirv.events.recordEnd.on('cinematics-editor', () => {
+    mirv.exec('mirv_panorama panelStyle panelClassName=CSGOHudDemoPlayback opacity=1');
+    mirv.exec('demo_ui_mode 2');
+  });
+  mirv.events.clientFrameStageNotify.on('cinematics-editor', ({ isBefore }) => {
+    if (isBefore || phase === 'ready' || !mirv.isPlayingDemo()) return;
+    const tick = mirv.getDemoTick();
+    if (phase === 'loading' && tick >= 16 && cinematic.tick > tick) {
+      phase = 'seeking';
+      mirv.exec('demo_gototick ' + cinematic.tick);
+    } else if (tick >= (phase === 'seeking' ? cinematic.tick : 16)) {
+      if (cinematic.povSteamId && phase !== 'pov-selected') {
+        for (let slot = 1; slot <= 64; slot++) {
+          const player = mirv.getEntityFromIndex(slot);
+          if (!player?.isPlayerController() || String(player.getSteamId()) !== cinematic.povSteamId) continue;
+          mirv.exec('spec_player ' + slot);
+          mirv.exec('spec_mode 2');
+          phase = 'pov-selected';
+          break;
+        }
+        return;
+      }
+      if (cinematic.povSteamId) {
+        mirv.exec('mirv_pov_voice off');
+        mirv.exec('mirv_pov 1');
+        for (const command of cinematic.radarCommands) mirv.exec(command);
+      }
+      phase = 'ready';
+      for (const command of cinematic.hud) mirv.exec(command);
+      mirv.exec('cl_trueview_show_status 0');
+      mirv.exec('mirv_panorama panelStyle panelId=trueview_row opacity=0');
+      mirv.exec('demo_pause');
+    }
+  });
+  for (const command of cinematic.commands) mirv.exec(command);
+}
+`);
+  await waitForCapture(launcher, launchReplay(launcher, profile, script, settings), null, signal, null, game => {
+    if (game) onRunning();
+  }, takes);
+}
+
+function captureCommands(demo, raw, rawVideo, sequence, settings) {
+  const { fps, quality, encoder = 'libx264', audio } = settings;
+  const rate = Math.max(sequence.frameSampling || 0, fps);
+  const videoOptions = encoder === 'h264_amf' ?
+    `-c:v h264_amf -usage transcoding -rc cqp -qp_i ${quality} -qp_p ${quality} -qp_b ${quality}` :
+    `-c:v libx264 -preset ultrafast -crf ${quality}`;
+  const options = `{QUOTE}{FFMPEG_PATH}{QUOTE} -hide_banner -report -n -f rawvideo -pixel_format {PIXEL_FORMAT} -framerate {FRAMERATE} -video_size {WIDTH}x{HEIGHT} -i pipe:0 ${videoOptions} -pix_fmt yuv420p {QUOTE}${gamePath(rawVideo)}{QUOTE}`;
+  const preset = settings.output === 'frames' ? 'afxClassic' : 'cinematics';
+  const commands = [
+    // Use the normal stream capture path rather than the separate screen grabber.
+    'mirv_streams record screen enabled 0',
+    ...(preset === 'cinematics' ? [`mirv_streams settings add ffmpegEx cinematics "${options}"`] : []),
+    'mirv_streams add normal cinematics',
+    'mirv_streams edit cinematics capture beforePresent',
+    `mirv_streams edit cinematics settings ${preset}`,
+    `mirv_streams record startMovieWav ${(sequence.recordAudio ?? audio) ? 1 : 0}`,
+    `mirv_streams record fps ${rate}`,
+    `mirv_streams record name "${gamePath(raw)}"`,
+  ];
+  if (rate > fps) commands.push('mirv_streams settings add sampler cinemasampling',
+    `mirv_streams settings edit cinemasampling settings ${preset}`,
+    `mirv_streams settings edit cinemasampling fps ${fps}`,
+    'mirv_streams edit cinematics settings cinemasampling');
+  if (sequence.recordDepth) {
+    commands.push('mirv_streams add depth cinematicsdepth',
+      'mirv_streams edit cinematicsdepth capture beforeUi',
+      'mirv_streams edit cinematicsdepth depthMode linear',
+      'mirv_streams edit cinematicsdepth depthVal 0',
+      'mirv_streams edit cinematicsdepth depthValMax 0',
+      'mirv_streams edit cinematicsdepth depthChannels gray',
+      'mirv_streams edit cinematicsdepth captureType depthF',
+      'mirv_streams edit cinematicsdepth settings afxClassic');
+    if (rate > fps) commands.push('mirv_streams settings add sampler cinematicsdepthsampling',
+      'mirv_streams settings edit cinematicsdepthsampling settings afxClassic',
+      `mirv_streams settings edit cinematicsdepthsampling fps ${fps}`,
+      'mirv_streams edit cinematicsdepth settings cinematicsdepthsampling');
+  }
+  if (demo) commands.push(hidePlaybackHud[0], hidePlaybackHud[1], `playdemo "${gamePath(demo)}"`);
+  return commands;
+}
+
+async function* renderClips(demo, attempts, settings, folder, signal, progress) {
+  if (!attempts.length) return;
+  const frames = settings.output === 'frames';
+  const launcher = captureLauncher(attempts.some(({ sequence }) => sequence.hudMode === 'native'));
+  for (const file of [cs2, launcher, source2Hook(launcher), ...(frames ? [] : [ffmpeg, ffprobe])]) {
+    if (!(await fs.stat(file).catch(() => null))?.isFile()) throw new Error(`Missing capture tool: ${file}`);
+  }
+  if (!frames) await configureHlaeFfmpeg(launcher);
+  const script = path.join(folder, 'capture.js');
+  const profile = path.join(folder, 'cs2-profile');
+  await fs.mkdir(profile, { recursive: true });
+  const captures = [];
+  const warmup = settings.warmup ?? 192;
+  let totalDuration = 0;
+  let bytesNeeded = 0;
+  let feedStart;
+  let previousEnd;
+  for (const attempt of attempts) {
+    signal.throwIfAborted();
+    const { sequence } = attempt;
+    if (sequence.cameraPath && !(await fs.stat(sequence.cameraPath).catch(() => null))?.isFile()) {
+      throw new Error(`Camera path file not found: ${sequence.cameraPath}`);
+    }
+    await fs.mkdir(attempt.folder, { recursive: true });
+    const raw = path.join(attempt.folder, 'take');
+    const rawVideo = path.join(attempt.folder, 'capture.mp4');
+    const duration = (sequence.endTick - sequence.startTick) / 64;
+    totalDuration += duration;
+    if (sequence.permanentDeathNotices) {
+      const warmupTick = Math.max(1, sequence.startTick - warmup);
+      if (feedStart !== undefined) {
+        const resumeTick = previousEnd < sequence.startTick ? previousEnd : feedStart;
+        totalDuration += Math.max(0, warmupTick - resumeTick) / 64;
+      }
+      feedStart = Math.min(feedStart ?? warmupTick, warmupTick);
+    } else feedStart = undefined;
+    previousEnd = sequence.endTick;
+    bytesNeeded += Math.ceil(duration * settings.fps) * (settings.width * settings.height * 4 + 1024) *
+      (Number(frames) + Number(Boolean(sequence.recordDepth)));
+    captures.push({ ...attempt, raw, rawVideo, duration });
+  }
+  if (bytesNeeded) {
+    const disk = await fs.statfs(folder);
+    if (disk.bavail * disk.bsize < bytesNeeded) throw new Error('Insufficient disk space for the requested image layers.');
+  }
+  const capture = { warmup, hidePlaybackHud,
+    commands: [hidePlaybackHud[0], hidePlaybackHud[1], `playdemo "${gamePath(demo)}"`],
+    clips: captures.map(({ sequence, raw, rawVideo }) => {
+      const cameraCommands = hudCommands(sequence);
+      if (sequence.xray !== undefined) cameraCommands.push(`spec_show_xray ${Number(sequence.xray)}`);
+      if (sequence.fov !== undefined) cameraCommands.push(`mirv_fov ${sequence.fov}`);
+      if (sequence.hideFlash !== undefined) cameraCommands.push(`mirv_noflash ${Number(sequence.hideFlash)}`);
+      if (sequence.cameraPath) cameraCommands.push(`mirv_campath load "${gamePath(sequence.cameraPath)}"`, 'mirv_campath enabled 1');
+      const reset = [];
+      if (sequence.hudMode === 'native') {
+        reset.push('mirv_pov 0');
+        if (sequence.hideRadar) reset.push(`${radarPanel} opacity=1`);
+      }
+      if (sequence.fov !== undefined) reset.push('mirv_fov default');
+      if (sequence.hideFlash !== undefined) reset.push('mirv_noflash 0');
+      if (sequence.cameraPath) reset.push('mirv_campath enabled 0');
+      const commands = captureCommands(null, raw, rawVideo, sequence, settings);
+      const cleanup = [];
+      for (const command of commands) {
+        const stream = /^mirv_streams add (?:normal|depth) (\w+)$/.exec(command);
+        if (stream) cleanup.push(`mirv_streams remove ${stream[1]}`);
+      }
+      for (const command of [...commands].reverse()) {
+        const setting = /^mirv_streams settings add (?:ffmpegEx|sampler) (\w+)/.exec(command);
+        if (setting) cleanup.push(`mirv_streams settings remove ${setting[1]}`);
+      }
+      return { startTick: sequence.startTick, endTick: sequence.endTick, steamId: sequence.povSteamId,
+        nativeHud: sequence.hudMode === 'native', permanentDeathNotices: sequence.permanentDeathNotices,
+        deathNoticeLifetime: deathNoticeLifetime(sequence), radarCommands: radarCommands(sequence),
+        killfeedCommands: killfeedCommands(sequence.killfeedPlayerIds),
+        commands, cameraCommands, reset, cleanup };
+    }) };
+  await fs.writeFile(script, `const capture = ${JSON.stringify(capture)};\n` +
+    await fs.readFile(path.join(__dirname, 'capture-script.js'), 'utf8'));
+  const report = path.join(folder, captures.length === 1 ? 'ffmpeg-capture.log' : 'ffmpeg-%t.log');
+  let announced = -1;
+  progress(0, 'Launching CS2 and loading replay');
+  await waitForCapture(launcher, launchReplay(launcher, profile, script, settings),
+    totalDuration + captures.length * 2, signal, report, () => {
+    const index = captures.findLastIndex(clip => existsSync(clip.raw));
+    if (index > announced) {
+      announced = index;
+      progress(index, frames ? 'Capturing image sequence in CS2' : 'Recording in CS2');
+    }
+  });
+  for (const [index, clip] of captures.entries()) {
+    const result = await finalizeCapturedClip(clip, settings, signal, message => progress(index, message), folder);
+    yield { index, ...result };
+  }
+}
+
+async function renderClip(demo, sequence, settings, folder, signal, progress) {
+  for await (const result of renderClips(demo, [{ sequence, folder }], settings, folder, signal,
+    (_index, message) => progress(message))) return { file: result.file, depth: result.depth };
+}
+
+async function finalizeCapturedClip({ sequence, folder, raw, rawVideo, duration }, settings, signal, progress, reportsFolder) {
+  const frames = settings.output === 'frames';
+  const audioEnabled = sequence.recordAudio ?? settings.audio;
+  const files = frames || audioEnabled || sequence.recordDepth ? await fs.readdir(raw, { recursive: true }).catch(() => []) : [];
+  const depthFrames = sequence.recordDepth ? files.filter(name => /\.exr$/i.test(name) &&
+    name.split(path.sep).includes('cinematicsdepth')) : [];
+  if (sequence.recordDepth && (!depthFrames.length ||
+      Math.abs(depthFrames.length / settings.fps - duration) > Math.max(0.15, 3 / settings.fps))) {
+    throw new Error(`HLAE wrote ${depthFrames.length} depth frames. Expected about ${Math.round(duration * settings.fps)}. Attempt folder: ${folder}`);
+  }
+  const depth = depthFrames.length ? path.join(raw, path.dirname(depthFrames[0])) : undefined;
+  if (frames) {
+    const count = files.filter(name => /\.(?:tga|bmp)$/i.test(name)).length;
+    if (!count || Math.abs(count / settings.fps - duration) > Math.max(0.15, 3 / settings.fps)) {
+      throw new Error(`HLAE captured ${count} image frames. Expected about ${Math.round(duration * settings.fps)}. Attempt folder: ${folder}`);
+    }
+    if (audioEnabled && !files.some(name => path.basename(name).toLowerCase() === 'audio.wav')) {
+      throw new Error(`HLAE did not record audio. Image frames are in ${raw}`);
+    }
+    return { file: raw, depth };
+  }
+  // The loader can exit before the encoder has written the MP4 index.
+  const readyUntil = Date.now() + 15000;
+  let video;
+  do {
+    video = await probe(rawVideo, signal).then(data => data.streams.find(stream => stream.codec_type === 'video'), () => null);
+    if (video) break;
+    await wait(500, undefined, { signal });
+  } while (Date.now() < readyUntil);
+  if (!video) {
+    const names = await fs.readdir(reportsFolder);
+    let log = '';
+    for (const name of names.filter(name => /^ffmpeg-.*\.log$/i.test(name)).reverse()) {
+      const text = await fs.readFile(path.join(reportsFolder, name), 'utf8').catch(() => '');
+      if (text.includes(gamePath(rawVideo))) { log = text; break; }
+    }
+    const details = log.trim().split(/\r?\n/).filter(line => /error|failed|invalid|no device/i.test(line)).slice(-3).join(' ');
+    const diagnosis = existsSync(rawVideo) || log ? 'FFmpeg started but did not create a readable video.' :
+      existsSync(raw) ? 'HLAE started recording but its video encoder did not start.' :
+        'CS2 exited before HLAE started recording.';
+    throw new Error([diagnosis, details, `Attempt folder: ${folder}`].filter(Boolean).join(' '));
+  }
+  if (Math.abs(Number(video.duration) - duration) > Math.max(0.15, 3 / settings.fps)) {
+    throw new Error(`Captured ${video.duration} seconds, expected ${duration.toFixed(3)}. Raw capture was kept.`);
+  }
+  let audioFile;
+  if (audioEnabled) {
+    const audio = files.find(name => path.basename(name).toLowerCase() === 'audio.wav');
+    if (!audio) throw new Error('The capture did not produce game audio. Raw video was kept.');
+    audioFile = path.join(raw, audio);
+  }
+  const target = path.join(folder, `tick-${sequence.startTick}-to-${sequence.endTick}.mp4`);
+  progress('Finalizing MP4 and game audio');
+  const file = await finalizeClip(rawVideo, audioFile, target, { ...settings, audio: audioEnabled }, signal);
+  return { file, depth };
+}
+
+async function finalizeClip(rawVideo, audioFile, target, settings, signal) {
+  const temp = target.replace(/\.mp4$/i, '.partial.mp4');
+  const input = ['-i', rawVideo];
+  const output = ['-map', '0:v:0', '-c:v', 'copy'];
+  if (audioFile) {
+    input.push('-i', audioFile);
+    output.push('-map', '1:a:0', '-c:a', settings.audioCodec || 'aac', '-b:a', '256k', '-shortest');
+  }
+  await run(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-nostdin', '-n', ...input, ...output,
+    '-movflags', '+faststart', temp], { signal, timeout: 120000 });
+  const final = await probe(temp, signal);
+  const stream = final.streams.find(item => item.codec_type === 'video');
+  if (stream?.codec_name !== 'h264' || stream.width !== settings.width || stream.height !== settings.height ||
+      stream.avg_frame_rate !== `${settings.fps}/1` ||
+      (settings.audio && !final.streams.some(item => item.codec_type === 'audio'))) {
+    throw new Error('Encoded file does not match the requested capture settings. Raw capture was kept.');
+  }
+  await fs.rename(temp, target);
+  return target;
+}
+
+async function renderOverlay(demo, sequence, settings, folder, signal) {
+  const length = sequence.endTick - sequence.startTick;
+  if (length > 230400) throw new Error('Input overlays are limited to one hour per sequence.');
+  const keys = [
+    ['FORWARD', 'W', 1, 0], ['LEFT', 'A', 0, 1], ['BACK', 'S', 1, 1], ['RIGHT', 'D', 2, 1],
+    ['FIRE', 'M1', 3, 0], ['RIGHTCLICK', 'M2', 4, 0],
+  ];
+  const optional = { shift: ['usercmd_buttonstate_1', 'SHIFT', 0, 2],
+    ctrl: ['DUCK', 'CTRL', 1, 2], space: ['JUMP', 'SPACE', 2, 2] };
+  const extra = [...new Set(settings.overlayKeys || [])].map(key => optional[key]);
+  keys.push(...extra);
+  const ticks = Array.from({ length }, (_, index) => sequence.startTick + index);
+  const samples = parseTicks(demo, keys.map(([field]) => field), ticks, [sequence.povSteamId]);
+  if (!samples.some(sample => keys.some(([field]) => typeof sample[field] === 'boolean'))) {
+    throw new Error('No input samples for the selected POV and tick range.');
+  }
+  const values = new Map(samples.map(sample => [sample.tick, sample]));
+  const { width, height, fps } = settings;
+  const frameCount = Math.floor(length * fps / 64);
+  if (frameCount < 1) throw new Error('Sequence is too short for this frame rate.');
+  const scale = Math.round(height / 30);
+  const rgb = (settings.overlayColor || '#ff0000').slice(1).match(/../g);
+  const color = rgb.reverse().join('');
+  const lines = [
+    '[Script Info]', 'ScriptType: v4.00+', `PlayResX: ${width}`, `PlayResY: ${height}`, '',
+    '[V4+ Styles]',
+    'Format: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,Bold,Italic,Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding',
+    ...['Idle', 'Pressed'].map((name, i) => `Style: ${name},Arial,${Math.round(scale * 0.45)},&H00FFFFFF,&H00FFFFFF,${i ? '&H00' + color : '&H00383333'},&H00000000,-1,0,0,0,100,100,0,0,3,6,0,5,0,0,0,1`),
+    '', '[Events]', 'Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text',
+  ];
+  const time = tick => {
+    const value = Math.round(tick * 100 / 64);
+    const pad = number => String(number).padStart(2, '0');
+    return `${Math.floor(value / 360000)}:${pad(Math.floor(value / 6000) % 60)}:${pad(Math.floor(value / 100) % 60)}.${pad(value % 100)}`;
+  };
+  for (const [field, label, column, row] of keys) {
+    const isPressed = tick => {
+      const value = values.get(tick)?.[field];
+      return field === 'usercmd_buttonstate_1' ? (Number(value) & 0x20000) !== 0 : value === true;
+    };
+    const dynamic = settings.overlayExtra !== 'always' && row === 2;
+    let start = 0;
+    let pressed = isPressed(ticks[0]);
+    const x = scale + Math.round(column * scale * 1.4);
+    const y = height - scale * (4 - row);
+    for (let index = 1; index <= length; index++) {
+      const value = isPressed(sequence.startTick + index);
+      if (value === pressed && index < length) continue;
+      if ((!dynamic || pressed) && time(start) !== time(index)) {
+        lines.push(`Dialogue: 0,${time(start)},${time(index)},${pressed ? 'Pressed' : 'Idle'},,0,0,0,,{\\pos(${x},${y})}${label}`);
+      }
+      start = index;
+      pressed = value;
+    }
+  }
+  await fs.mkdir(folder, { recursive: true });
+  await fs.writeFile(path.join(folder, 'overlay.ass'), lines.join('\n') + '\n');
+  const target = path.join(folder, `input-overlay-tick-${sequence.startTick}-to-${sequence.endTick}.mp4`);
+  const temp = path.join(folder, 'input-overlay.partial.mp4');
+  await run(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-nostdin', '-n', '-f', 'lavfi', '-i',
+    `color=c=0x00ff00:s=${width}x${height}:r=${fps}`, '-vf', 'ass=overlay.ass', '-frames:v', String(frameCount),
+    '-c:v', 'libx264', '-preset', 'fast', '-crf', String(settings.quality), '-pix_fmt', 'yuv420p',
+    '-movflags', '+faststart', temp], { signal, cwd: folder, timeout: 120000 + length * 30 });
+  await fs.rename(temp, target);
+  return target;
+}
+
+async function concatenateClips(files, folder, name, signal) {
+  const list = path.join(folder, name + '.ffconcat');
+  const target = path.join(folder, name + '.mp4');
+  const manifest = ['ffconcat version 1.0', ...files.map(file =>
+    `file '${path.relative(folder, file).replaceAll('\\', '/').replaceAll("'", "'\\''")}'`)];
+  await fs.writeFile(list, manifest.join('\n') + '\n', { flag: 'wx' });
+  await run(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-nostdin', '-n', '-f', 'concat',
+    '-safe', '0', '-i', list, '-c', 'copy', '-movflags', '+faststart', target], { signal, timeout: 120000 });
+  if (!(await probe(target, signal)).streams.some(stream => stream.codec_type === 'video')) throw new Error('Joined output has no video.');
+  return target;
+}
+
+module.exports = { renderClip, renderClips, finalizeClip, renderOverlay, probe, captureCommands, configureHlaeFfmpeg, cinematicSession, concatenateClips, hudCommands, radarCommands, killfeedCommands, nativeHudStatus };

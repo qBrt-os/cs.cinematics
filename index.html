@@ -1,0 +1,1297 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cinematics · Replay studio</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: dark; font: 14px/1.45 'Segoe UI', system-ui, sans-serif; background: #090b10; color: #f0f3f6; --panel: #12161e; --inset: #0d1118; --raised: #1b222c; --line: #2a3440; --border: #3a4857; --muted: #a3b1bf; --accent: #83e5cb }
+  * { box-sizing: border-box }
+  body { margin: 0 }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 18px; min-height: 62px; padding: 10px clamp(12px, 1.25vw, 24px); border-bottom: 1px solid var(--line); background: var(--inset) }
+  .brand { display: flex; align-items: center; gap: 12px; white-space: nowrap }
+  .brand-mark { width: 30px; height: 30px; display: grid; place-items: center; border: 1px solid var(--accent); border-radius: 50%; color: var(--accent); font: bold 13px ui-monospace, monospace }
+  h1 { margin: 0; font-size: 20px; letter-spacing: -.02em }
+  h2 { margin: 0 0 14px; font-size: 17px }
+  h3 { margin: 0 0 12px; font-size: 15px }
+  small, .muted { color: var(--muted) }
+  nav { display: flex; gap: 4px; flex-wrap: wrap }
+  nav button { background: transparent; border-color: transparent; color: var(--muted) }
+  nav button[aria-current=page] { background: #17272a; color: var(--accent); border-color: #33524f }
+  main { padding: 16px clamp(12px, 1.25vw, 24px) 30px }
+  .workspace { display: grid; grid-template-columns: clamp(220px, 17vw, 320px) minmax(0, 1fr); gap: 16px; align-items: start }
+  .library, .screen { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0 }
+  .library { position: sticky; top: 16px }
+  [hidden] { display: none !important }
+  section, .card, dialog { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px }
+  dialog { color: inherit; width: min(700px, calc(100% - 32px)); max-height: 85vh; overflow: auto }
+  dialog::backdrop { background: #05070bcc }
+  dialog > .row + .row, dialog fieldset { margin-top: 14px }
+  fieldset { border: 1px solid var(--line); border-radius: 7px; min-width: 0; padding: 9px; margin-inline: 0 }
+  legend { color: var(--muted); padding: 0 5px }
+  fieldset .checks { max-height: 114px; overflow: auto; display: flex; flex-wrap: wrap; gap: 6px }
+  .filter-tools { display: flex; gap: 5px; margin-bottom: 8px }
+  .filter-tools button { min-height: 26px; padding: 2px 7px; font-size: 12px }
+  .checks label, .check { display: flex; align-items: center; gap: 5px }
+  .checks label { padding: 2px 7px; background: var(--inset); border-radius: 4px }
+  .killfeed-picker .row { align-items: center; justify-content: space-between; margin-bottom: 8px }
+  .killfeed-picker .checks { max-height: 126px }
+  input[type=checkbox], input[type=radio] { min-height: 0; accent-color: var(--accent) }
+  .row { display: flex; gap: 12px; align-items: end; flex-wrap: wrap }
+  label { display: grid; gap: 7px; min-width: 0; color: #b8c7c3; font-size: 13px }
+  input, select, button { font: inherit; border-radius: 7px; min-height: 38px }
+  input, select { background: var(--inset); border: 1px solid var(--border); color: #fff; padding: 7px 10px; max-width: 100% }
+  input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+  input[type=number] { width: 105px }
+  button { border: 1px solid transparent; background: var(--accent); color: #112723; padding: 6px 12px; font-weight: 650; cursor: pointer }
+  button.secondary { background: var(--raised); color: #e5edf1; border-color: var(--border) }
+  button:disabled { opacity: .45; cursor: default }
+  .meta { display: flex; gap: 18px; flex-wrap: wrap; color: #c4d0cc }
+  .meta strong { color: #fff }
+  #message { margin: 0 0 12px; color: #a9eedc }
+  #message:empty { margin: 0 }
+  .split { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; align-items: start }
+  .stack { display: grid; gap: 10px }
+  .card { display: grid; gap: 4px; background: var(--inset); overflow-wrap: anywhere; margin-top: 8px }
+  .card strong { color: var(--accent) }
+  .actions { justify-content: space-between; align-items: center }
+  .actions h2, .actions h3 { margin: 0 }
+  .clip-groups { display: grid; gap: 8px; max-height: 320px; overflow-y: auto }
+  .group-name { color: var(--muted); white-space: nowrap; font: 11px ui-monospace, monospace }
+  .lanes { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 10px; align-items: center }
+  .chart { width: min(100%, 68vh); height: auto; background: var(--inset); border-radius: 8px; aspect-ratio: 1; display: block; margin: 10px auto }
+  .nav-card { display: grid; gap: 9px; min-width: 0; padding: 0; border: none; background: transparent }
+  .library select { width: 100%; min-width: 0 }
+  .nav-card > button { min-width: 0; min-height: 35px; display: grid; gap: 5px; text-align: left; padding: 8px; }
+  .nav-card > button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .nav-card > button img { width: 100%; height: 80px; border-radius: 5px; object-fit: cover }
+  .nav-card > button[aria-current=true] { color: var(--accent); border-color: var(--accent) }
+  .scroll { max-height: max(420px, 60vh); overflow: auto }
+  table { border-collapse: collapse; width: 100%; text-align: left }
+  th, td { border-bottom: 1px solid var(--line); padding: 9px 8px }
+  th { color: #99aaa6; font-size: 12px; font-weight: 600 }
+  td input { width: 100%; min-width: 70px }
+  .name { min-width: 180px }
+  .right { text-align: right }
+  .empty { color: #90a19d; padding: 20px 0 }
+  .timeline { display: grid; gap: 5px; padding: 12px 0; margin-bottom: 8px }
+  .timeline-scale { display: flex; justify-content: space-between; color: #9baaa8; font-size: 12px }
+  .timeline-lane { display: flex; position: relative; height: 24px; background: var(--inset); border-radius: 4px }
+  .timeline-lane button { position: absolute; height: 24px; min-height: 0; min-width: 6px; padding: 0; border-radius: 3px; overflow: hidden; font-size: 10px }
+  .timeline-lane button[aria-pressed=true] { background: #ffe088; color: #28221b; z-index: 1 }
+  .timeline-lane { background-image: repeating-linear-gradient(90deg, transparent 0, transparent calc(20% - 1px), #364855 calc(20% - 1px), #364855 20%) }
+  .timeline-scale { margin-left: 98px }
+  .roster { display: flex; gap: 6px; flex-wrap: wrap }
+  .roster button { min-height: 34px; font-size: 12px; background: var(--inset) }
+  .roster button[aria-pressed=true], .setting-nav button[aria-pressed=true] { border-color: var(--accent); color: var(--accent) }
+  .player-strip { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 8px; background: var(--inset) }
+  .event-row[aria-selected=true], .clip-row[aria-selected=true] { background: #223334 }
+  .event-row button { min-height: 28px; padding: 3px 7px; font-size: 12px }
+  .round-heading th { position: sticky; top: 0; z-index: 1; padding: 9px 10px; border-top: 2px solid var(--border); border-bottom-color: var(--line); background: var(--raised); color: var(--accent); font-size: 13px; text-align: left }
+  .event-row > :first-child { padding-left: 15px }
+  .event-row time, .timeline-scale { font-variant-numeric: tabular-nums }
+  .t, .ct { font-weight: 650 }
+  .t { color: #f7be74 }
+  .ct { color: #9ac8ff }
+  .render-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, .75fr); gap: 14px }
+  .field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start }
+  .field-grid input:not([type=checkbox]), .field-grid select { width: 100% }
+  .stretch { grid-column: 1 / -1 }
+  #message { position: fixed; right: 18px; bottom: 10px; max-width: min(520px, calc(100vw - 36px)); padding: 8px 12px; border-radius: 6px; background: #172c35; z-index: 3 }
+  #message:empty { display: none }
+  .overlay-preview { min-height: 92px; background: var(--inset); border: 1px solid var(--line); border-radius: 8px; display: grid; place-content: center; gap: 4px; text-align: center }
+  .overlay-preview kbd, kbd { display: inline-grid; place-items: center; min-width: 25px; min-height: 23px; padding: 2px; border: 1px solid #94a8b4; border-radius: 5px; color: #fff; background: var(--raised); font-size: 11px }
+  .overlay-preview kbd.pressed { background: var(--key-color, #ff0000); text-shadow: 0 1px 3px #000 }
+  .setting-nav { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 }
+  .setting-nav button { min-height: 32px }
+  .setting-panel { min-height: 110px }
+  summary { cursor: pointer; font-weight: 650 }
+  details[open] > summary { margin-bottom: 12px }
+  #groupDialog > .row:last-child, #clipDialog > .row:last-child { margin-top: 14px }
+  .command-list { display: grid; grid-template-columns: max-content 1fr; gap: 8px 14px; align-items: center; margin: 0 }
+  .command-list dd { margin: 0 }
+  code { overflow-wrap: anywhere }
+  @media(max-width: 980px) { .split { grid-template-columns: 1fr } }
+  @media(max-width: 720px) { header { align-items: flex-start; flex-direction: column; gap: 8px } .workspace, .render-columns { grid-template-columns: 1fr } .library { position: static } header, main { padding-inline: 12px } }
+</style>
+<header>
+  <div class="brand"><span class="brand-mark" aria-hidden="true">C</span><h1>Cinematics</h1></div>
+  <nav aria-label="Workspaces">
+    <button type="button" data-screen="players" aria-current="page">Players</button>
+    <button type="button" data-screen="generator">Video generator</button>
+    <button type="button" data-screen="cinematicScreen">Cinematic</button>
+    <button type="button" data-screen="queueScreen">Render queue <span id="queueCount"></span></button>
+  </nav>
+</header>
+<main>
+  <p id="message" role="status" aria-live="polite"></p>
+  <div class="workspace">
+    <aside class="library" aria-label="Demo library">
+      <section class="stack">
+        <h2>Demo library</h2>
+        <button id="openImport">Import demo</button>
+        <div id="demoCards" class="nav-card"></div>
+        <small id="libraryHint">Select a Steam replay or enter a file path.</small>
+      </section>
+      <section><details>
+        <summary>Projects and imports</summary>
+        <div class="stack">
+        <label>Saved projects<select id="projectList"><option value="">Choose a project</option></select></label>
+        <button id="load" class="secondary">Load project</button>
+        <label>cs.chrono jobs<select id="chronoJobs"><option value="">Choose a job</option></select></label>
+        <button id="importJob" class="secondary">Import POV sequences</button>
+        </div>
+      </details></section>
+    </aside>
+
+    <div class="screen" id="players">
+      <section class="stack">
+        <div id="roster" class="roster" role="group" aria-label="Demo players"></div>
+        <div class="player-strip"><strong id="playerName">Players</strong><div class="meta" id="playerMeta"></div></div>
+      </section>
+      <div class="split">
+        <section>
+          <div class="row actions"><h3>Match events</h3><label>Show<select id="eventType"><option value="kills">Kills</option><option value="deaths">Deaths</option><option value="grenades">Utility</option></select></label></div>
+          <div class="scroll"><table id="kills"><thead><tr><th scope="col">Time</th><th scope="col">Moment</th><th scope="col" aria-label="Actions"></th></tr></thead></table></div>
+          <p id="emptyEvents" class="empty">Select a player to browse events.</p>
+        </section>
+        <section>
+          <div class="row actions"><h3>Radar</h3><div class="row"><button id="previousEvent" class="secondary" aria-label="Previous event" disabled>←</button><button id="nextEvent" class="secondary" aria-label="Next event" disabled>→</button></div></div>
+          <canvas id="positions" class="chart" width="640" height="640" aria-label="Top-down player positions at the selected event"></canvas>
+          <label>Zoom<input id="radarZoom" type="range" min="1" max="3" step="0.1" value="1"></label>
+          <small id="positionLabel">Pick a tick in the event list to plot the players.</small>
+        </section>
+      </div>
+    </div>
+
+    <div class="screen" id="generator" hidden>
+      <section class="row actions">
+        <h2>Video generator</h2>
+        <div class="row"><button id="generate" disabled>Create clips</button><button id="editGroup" class="secondary" disabled>Clip settings</button><button id="save" class="secondary" disabled>Save project</button><button id="queue" disabled>Add to queue</button></div>
+      </section>
+      <div class="render-columns">
+      <section><h3>Render preset</h3><div class="field-grid">
+      <label>Width<input id="width" type="number" min="640" max="7680" step="2" value="1920"></label>
+      <label>Height<input id="height" type="number" min="360" max="4320" step="2" value="1080"></label>
+      <label>Frame rate<input id="fps" type="number" min="24" max="240" value="60"></label>
+      <label>Quality (CRF / QP)<input id="quality" type="number" min="0" max="51" value="18"></label>
+      <label class="check"><input id="audio" type="checkbox" checked> Game audio</label>
+      <label class="check"><input id="concatenate" type="checkbox"> Concatenate clips</label>
+      </div></section>
+      <section class="stack">
+        <h3>Input overlay</h3>
+        <label class="check"><input id="overlay" type="checkbox"> Export alongside the clip</label>
+        <div class="overlay-preview" id="overlayPreview" role="img" aria-label="Preview of WASD and mouse inputs">
+          <div><kbd>W</kbd></div><div><kbd class="pressed">A</kbd> <kbd>S</kbd> <kbd>D</kbd> <kbd class="pressed">M1</kbd> <kbd>M2</kbd></div>
+          <div id="overlayExtraPreview" hidden></div>
+        </div>
+        <div class="row"><button id="configureOverlay" class="secondary">Configure overlay</button><button id="overlayOnly" class="secondary" disabled>Queue overlay only</button></div>
+      </section>
+      </div>
+      <section><details><summary>Advanced render settings</summary><div class="field-grid">
+        <label>Output<select id="output"><option value="video">MP4 video</option><option value="frames">Image sequence</option></select></label>
+        <label>Video encoder<select id="encoder"><option value="libx264">H.264 · CPU</option><option value="h264_amf">H.264 · AMD</option></select></label>
+        <label>Audio codec<select id="audioCodec"><option value="aac">AAC</option><option value="libmp3lame">MP3</option></select></label>
+        <label>Warm-up ticks<input id="warmup" type="number" min="0" max="8192" value="192"></label>
+      </div></details></section>
+      <section>
+        <div class="row actions"><h3>Clip timeline</h3><div class="row"><button id="add" class="secondary" disabled>Add manual</button><button id="mergeSelected" class="secondary" disabled>Merge selected</button><button id="removeSelected" class="secondary" disabled>Remove selected</button></div></div>
+        <div id="timeline" class="timeline" aria-label="Clip ranges by generation group"></div>
+        <div class="scroll"><table><thead><tr><th>Pick</th><th class="name">Clip</th><th>Start tick</th><th>End tick</th><th>POV player</th><th></th></tr></thead><tbody id="sequences"></tbody></table></div>
+        <p id="empty" class="empty">Create clips from a demo to build a timeline.</p>
+      </section>
+    </div>
+
+    <div class="screen" id="cinematicScreen" hidden>
+      <section class="row actions">
+        <h2>Cinematic</h2>
+        <div class="row"><button id="openCinematic" disabled>Open editor</button><button id="closeCinematic" class="secondary" disabled>Close session</button></div>
+      </section>
+      <div class="render-columns">
+        <section><h3>Session setup</h3><div class="field-grid">
+          <label>Width<input id="cinematicWidth" type="number" min="640" max="7680" step="2" value="1920"></label>
+          <label>Height<input id="cinematicHeight" type="number" min="360" max="4320" step="2" value="1080"></label>
+          <label>Frame rate<input id="cinematicFps" type="number" min="24" max="240" value="60"></label>
+          <label>Start tick<input id="cinematicTick" type="number" min="0" max="2147483647" step="1" value="0"></label>
+          <label>HUD<select id="cinematicHud"><option value="demo">Demo HUD</option><option value="native" disabled>Native player HUD</option><option value="player">Player-style demo HUD</option><option value="notices">Death notices only</option></select></label>
+          <label id="cinematicPovField" hidden>POV player<select id="cinematicPov"></select></label>
+          <label class="check" id="cinematicRadarField" hidden><input id="cinematicHideRadar" type="checkbox"> Hide radar</label>
+          <label class="check"><input id="cinematicPermanentDeathNotices" type="checkbox"> Permanent death notices</label>
+          <label class="check"><input id="cinematicAudio" type="checkbox" checked> Game audio</label>
+          <label class="check"><input id="cinematicMuteMusic" type="checkbox"> Mute game music</label>
+          <div id="cinematicKillfeed" class="stretch" hidden></div>
+        </div></section>
+        <section class="stack"><h3>Session status</h3>
+          <strong id="cinematicStatus">Editor is closed</strong><span id="cinematicMessage" class="muted">Import a demo to start a session.</span>
+          <div class="row"><button id="openCinematicFolder" class="secondary" disabled>Open output folder</button></div>
+        </section>
+      </div>
+      <section class="stack">
+        <h3>Camera and recording in CS2</h3>
+        <dl class="command-list">
+          <dt><kbd>F5</kbd></dt><dd>Add a camera keyframe at the current demo time</dd>
+          <dt><kbd>F6</kbd></dt><dd>Enable the path once you have at least four keyframes</dd>
+          <dt><kbd>F7</kbd> <kbd>F8</kbd></dt><dd>Start and finish a recording</dd>
+          <dt><kbd>F9</kbd></dt><dd>Open free camera controls</dd>
+        </dl>
+        <small>Resume demo playback to record. Save a path with <code>mirv_campath save "C:/path/to/camera.xml"</code> in the CS2 console.</small>
+      </section>
+    </div>
+
+    <div class="screen" id="queueScreen" hidden>
+      <section><div class="row actions"><h2>Render queue</h2><button id="startQueue" disabled>Start queue</button></div>
+        <div class="scroll"><table><thead><tr><th>Job</th><th>Status</th><th>Output</th><th>Action</th></tr></thead><tbody id="renders"></tbody></table></div>
+        <p id="emptyRenders" class="empty">No render jobs.</p>
+      </section>
+    </div>
+  </div>
+</main>
+<dialog id="importDialog" aria-labelledby="importTitle">
+  <h2 id="importTitle">Import demo</h2>
+  <div class="stack">
+    <label>Browse for a replay<input id="demoFile" type="file" accept=".dem"></label>
+    <label>Installed replays<select id="demoList"><option value="">Choose a replay</option></select></label>
+    <label>Or enter a .dem path<input id="demoPath" placeholder="C:\path\to\match.dem" autocomplete="off"></label>
+    <div class="row"><button id="analyze">Analyze demo</button><button class="secondary" data-close="importDialog">Cancel</button></div>
+  </div>
+</dialog>
+<dialog id="overlayDialog" aria-labelledby="overlayTitle">
+  <h2 id="overlayTitle">Input overlay</h2>
+  <div class="field-grid">
+    <label>Pressed key color<input id="overlayColor" type="color" value="#ff0000"></label>
+    <label>Extra keys<select id="overlayExtra"><option value="dynamic">Only when pressed</option><option value="always">Always visible</option></select></label>
+    <fieldset class="stretch"><legend>Extra keys</legend><div class="checks" id="overlayKeys"><label><input type="checkbox" value="shift"> Shift</label><label><input type="checkbox" value="ctrl"> Ctrl</label><label><input type="checkbox" value="space"> Space</label></div></fieldset>
+  </div>
+  <div class="row"><button data-close="overlayDialog">Done</button></div>
+</dialog>
+<dialog id="createDialog" aria-labelledby="createTitle">
+  <h2 id="createTitle">Create clips</h2>
+  <fieldset><legend>Players</legend><div class="filter-tools"><button type="button" class="secondary" data-select-all="createPlayers" id="allPlayers">All</button><button type="button" class="secondary" data-select-none="createPlayers">None</button></div><div id="createPlayers" class="checks"></div></fieldset>
+  <div class="row">
+    <label>Event type<select id="createType"><option value="kills">Kills</option><option value="deaths">Deaths</option><option value="grenades">Utility</option><option value="rounds">Full rounds</option></select></label>
+    <label>POV<select id="createPov"><option value="player">Selected player</option><option value="enemy">Enemy</option></select></label>
+  </div>
+  <fieldset><legend>Rounds</legend><div class="filter-tools"><button type="button" class="secondary" data-select-all="createRounds">All</button><button type="button" class="secondary" data-select-none="createRounds">None</button></div><div id="createRounds" class="checks"></div></fieldset>
+  <fieldset id="weaponFilter"><legend id="weaponLegend">Weapons</legend><div class="filter-tools"><button type="button" class="secondary" data-select-all="createWeapons">All</button><button type="button" class="secondary" data-select-none="createWeapons">None</button></div><div id="createWeapons" class="checks"></div></fieldset>
+  <div class="row">
+    <label>Seconds before<input id="before" type="number" min="0" max="1500" step="1" value="2"></label>
+    <label>Seconds after<input id="after" type="number" min="0" max="1500" step="1" value="2"></label>
+    <label class="check" id="combineLabel"><input id="combine" type="checkbox" checked> Combine nearby action in a round</label>
+    <label class="check"><input id="replaceClips" type="checkbox"> Replace existing clips</label>
+  </div>
+  <p id="createError" role="status"></p>
+  <div class="row"><button id="createConfirm">Create clips</button><button class="secondary" data-close="createDialog">Cancel</button></div>
+</dialog>
+<dialog id="clipDialog" aria-labelledby="clipTitle">
+  <h2 id="clipTitle">Clip details</h2>
+  <div id="clipDetail"></div>
+  <div class="row"><button id="confirmClip">Save clip</button><button class="secondary" data-close="clipDialog">Cancel</button></div>
+</dialog>
+<dialog id="groupDialog" aria-labelledby="groupTitle">
+  <h2 id="groupTitle">Clip settings</h2>
+  <div class="row">
+    <label>Preset<select id="clipPreset"><option value="">Choose a preset</option></select></label>
+    <label>Preset name<input id="presetName" maxlength="40" autocomplete="off"></label>
+    <button id="savePreset" class="secondary">Save preset</button><button id="deletePreset" class="secondary" disabled>Delete preset</button>
+  </div>
+  <p class="muted">Only values entered here are applied to the selected clips.</p>
+  <div id="groupOptions"></div>
+  <p id="groupError" role="status"></p>
+  <div class="row actions"><label>Apply to<select id="groupScope"></select></label><div class="row"><button id="confirmGroup">Apply settings</button><button class="secondary" data-close="groupDialog">Cancel</button></div></div>
+</dialog>
+<script>
+const $ = id => document.getElementById(id);
+let current = null;
+let nativeHud = { available: false, reason: 'Checking native HUD compatibility.' };
+let sequences = [];
+let playerId = '';
+let selectedClips = new Set();
+let activeEvent = -1;
+let eventsForPlayer = [];
+let radar;
+let lastPositions = [];
+let positionRequest = 0;
+let demoRequest = 0;
+const workspaces = new Map();
+const replayFiles = new Set();
+const message = text => { $('message').textContent = text; };
+const fileName = file => file.split(/[\\/]/).pop();
+function showScreen(id) {
+  for (const screen of document.querySelectorAll('.screen')) screen.hidden = screen.id !== id;
+  for (const button of document.querySelectorAll('[data-screen]')) {
+    if (button.dataset.screen === id) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  }
+}
+for (const button of document.querySelectorAll('[data-screen]')) button.onclick = () => showScreen(button.dataset.screen);
+for (const button of document.querySelectorAll('[data-close]')) button.onclick = () => $(button.dataset.close).close();
+$('openImport').onclick = () => $('importDialog').showModal();
+async function api(url, options) {
+  const response = await fetch(url, options);
+  const body = await response.json();
+  if (!response.ok) throw new Error(body.error || 'Request failed');
+  return body;
+}
+function option(parent, value, text) {
+  const item = document.createElement('option');
+  item.value = value;
+  item.textContent = text;
+  parent.append(item);
+}
+const mapImage = (map, type) => '/api/map-image?' + new URLSearchParams({ map, type });
+const clockLabel = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+function drawPositions(players = lastPositions) {
+  lastPositions = players;
+  const canvas = $('positions');
+  const ctx = canvas.getContext('2d');
+  const { width, height } = canvas;
+  ctx.clearRect(0, 0, width, height);
+  ctx.strokeStyle = '#263749';
+  for (let x = 0; x < width; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke(); }
+  for (let y = 0; y < height; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke(); }
+  if (radar?.complete && radar.naturalWidth && current?.overview) {
+    const zoom = Number($('radarZoom').value);
+    const scale = Math.min(width / radar.naturalWidth, height / radar.naturalHeight) * zoom;
+    const { x, y, scale: units } = current.overview;
+    const focus = players.find(player => player.steamid === playerId);
+    const viewWidth = radar.naturalWidth * scale;
+    const viewHeight = radar.naturalHeight * scale;
+    const center = (coordinate, dim, size) => size < dim ? (dim - size) / 2 : Math.max(dim - size, Math.min(0, dim / 2 - coordinate));
+    const left = center(focus ? (focus.X - x) / units * scale : viewWidth / 2, width, viewWidth);
+    const top = center(focus ? (y - focus.Y) / units * scale : viewHeight / 2, height, viewHeight);
+    ctx.drawImage(radar, left, top, viewWidth, viewHeight);
+    for (const player of players) drawPlayer(player, left + (player.X - x) / units * scale, top + (y - player.Y) / units * scale);
+    return;
+  }
+  if (!players.length) return;
+  const xs = players.map(player => player.X);
+  const ys = players.map(player => player.Y);
+  const left = Math.min(...xs);
+  const bottom = Math.min(...ys);
+  const scale = Math.min((width - 120) / Math.max(1, Math.max(...xs) - left), (height - 100) / Math.max(1, Math.max(...ys) - bottom));
+  for (const player of players) {
+    drawPlayer(player, 48 + (player.X - left) * scale, height - 50 - (player.Y - bottom) * scale);
+  }
+  function drawPlayer(player, x, y) {
+    if (x < 0 || y < 0 || x >= width || y >= height) return;
+    ctx.beginPath();
+    ctx.arc(x, y, player.steamid === playerId ? 8 : 5, 0, Math.PI * 2);
+    ctx.fillStyle = player.team_num === 3 ? '#87bfff' : '#f7be74';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#101a25';
+    ctx.stroke();
+    ctx.fillStyle = '#edf6fa';
+    ctx.font = '14px Segoe UI';
+    ctx.fillText(player.name, x + 9, y - 9, Math.max(1, width - x - 12));
+  }
+}
+async function selectEvent(index) {
+  const event = eventsForPlayer[index];
+  if (!event) return;
+  activeEvent = index;
+  const { tick } = event;
+  const demo = current.demo;
+  const request = ++positionRequest;
+  $('previousEvent').disabled = index <= 0;
+  $('nextEvent').disabled = index === eventsForPlayer.length - 1;
+  for (const row of $('kills').querySelectorAll('.event-row')) {
+    row.setAttribute('aria-selected', Number(row.dataset.eventIndex) === index);
+  }
+  $('cinematicTick').value = tick;
+  try {
+    const positions = await api('/api/positions?' + new URLSearchParams({ path: demo, tick }));
+    if (request !== positionRequest) return;
+    drawPositions(positions);
+    const location = [Number.isInteger(event.total_rounds_played) && `Round ${event.total_rounds_played + 1}`,
+      `tick ${tick.toLocaleString()}`].filter(Boolean).join(' · ');
+    $('positionLabel').textContent = positions.length ? `${location} · Blue CT / Amber T` :
+      `${location} · No living player positions`;
+  } catch (error) { if (request === positionRequest) message(error.message); }
+}
+$('radarZoom').oninput = () => drawPositions();
+$('previousEvent').onclick = () => selectEvent(activeEvent - 1);
+$('nextEvent').onclick = () => selectEvent(activeEvent + 1);
+function renderPlayer() {
+  const id = playerId;
+  const player = current?.players.find(p => p.steamid === id);
+  const kills = current?.deaths.filter(e => e.attacker_steamid === id && e.user_steamid !== id) || [];
+  const deaths = current?.deaths.filter(e => e.user_steamid === id) || [];
+  const assists = current?.deaths.filter(e => e.assister_steamid === id) || [];
+  const grenades = current?.grenades.filter(e => e.user_steamid === id) || [];
+  const type = $('eventType').value;
+  const events = { kills, deaths, grenades }[type];
+  eventsForPlayer = events;
+  activeEvent = -1;
+  positionRequest++;
+  $('previousEvent').disabled = true;
+  $('nextEvent').disabled = events.length === 0;
+  drawPositions([]);
+  $('positionLabel').textContent = current?.overview ? 'Choose an event to show player locations.' : 'Choose an event to plot relative player positions.';
+  $('roster').replaceChildren();
+  for (const entry of current?.players || []) {
+    if (!/^\d{17}$/.test(entry.steamid)) continue;
+    const button = document.createElement('button');
+    button.className = 'secondary';
+    button.textContent = entry.name;
+    button.setAttribute('aria-pressed', entry.steamid === id);
+    button.onclick = () => {
+      playerId = entry.steamid;
+      $('cinematicPov').value = playerId;
+      renderPlayer();
+      [...$('roster').children].find(item => item.getAttribute('aria-pressed') === 'true')?.focus();
+    };
+    $('roster').append(button);
+  }
+  $('playerName').textContent = player?.name || 'Players';
+  $('playerMeta').textContent = player ? `K ${kills.length}  /  D ${deaths.length}  /  A ${assists.length}` : 'Import a demo to view the roster.';
+  for (const body of [...$('kills').tBodies]) body.remove();
+  const roundStarts = new Map(current?.roundStarts.map(event => [event.total_rounds_played, event.tick]));
+  const addPlayer = (cell, name, team) => {
+    const span = document.createElement('span');
+    span.className = team === 3 ? 'ct' : team === 2 ? 't' : '';
+    span.textContent = name || 'World';
+    cell.append(span);
+  };
+  let group;
+  let previousRound;
+  for (const [index, event] of events.entries()) {
+    const round = Number.isInteger(event.total_rounds_played) ? event.total_rounds_played + 1 : null;
+    if (!group || round !== previousRound) {
+      previousRound = round;
+      group = $('kills').createTBody();
+      const heading = group.insertRow();
+      heading.className = 'round-heading';
+      const title = document.createElement('th');
+      title.colSpan = 3;
+      title.scope = 'rowgroup';
+      title.textContent = round === null ? 'Unassigned round' : `Round ${round}`;
+      heading.append(title);
+    }
+    const row = group.insertRow();
+    row.className = 'event-row';
+    row.dataset.eventIndex = index;
+    const tick = document.createElement('button');
+    tick.className = 'secondary';
+    tick.textContent = clockLabel(Math.max(0, event.tick - (roundStarts.get(event.total_rounds_played) ?? 0)) / 64);
+    tick.setAttribute('aria-label', `Plot positions at tick ${event.tick}${round === null ? '' : ` in round ${round}`}`);
+    tick.onclick = () => selectEvent(index);
+    row.insertCell().append(tick);
+    const moment = row.insertCell();
+    addPlayer(moment, type === 'grenades' ? event.user_name : event.attacker_name, type === 'grenades' ? event.user_team_num : event.attacker_team_num);
+    moment.append(` · ${event.weapon || 'Unknown'}`);
+    if (type !== 'grenades' || event.targets?.length) {
+      moment.append(' → ');
+      addPlayer(moment, type === 'grenades' ? event.targets[0].name : event.user_name, event.user_team_num);
+    }
+    const add = document.createElement('button');
+    add.className = 'secondary';
+    add.textContent = 'Add clip';
+    add.setAttribute('aria-label', `Add clip at tick ${event.tick}`);
+    add.onclick = () => createClips(event, type);
+    row.insertCell().append(add);
+  }
+  $('emptyEvents').hidden = events.length > 0;
+  $('emptyEvents').textContent = player ? 'No matching events for this player.' : 'Select a player to browse events.';
+  $('generate').disabled = !current;
+  $('add').disabled = !player;
+  refreshCinematic();
+}
+function renderSequences() {
+  selectedClips = new Set([...selectedClips].filter(clip => sequences.includes(clip)));
+  $('sequences').replaceChildren();
+  sequences.forEach((sequence, index) => {
+    const row = $('sequences').insertRow();
+    row.className = 'clip-row';
+    row.setAttribute('aria-selected', selectedClips.has(sequence));
+    const pick = document.createElement('input');
+    pick.type = 'checkbox';
+    pick.checked = selectedClips.has(sequence);
+    pick.setAttribute('aria-label', `Select clip ${index + 1}`);
+    pick.onchange = () => {
+      if (pick.checked) selectedClips.add(sequence);
+      else selectedClips.delete(sequence);
+      row.setAttribute('aria-selected', pick.checked);
+      refreshClipActions();
+      renderTimeline();
+    };
+    row.insertCell().append(pick);
+    for (const key of ['name', 'startTick', 'endTick']) {
+      const input = document.createElement('input');
+      input.value = sequence[key];
+      input.setAttribute('aria-label', `${key} for sequence ${index + 1}`);
+      if (key !== 'name') { input.type = 'number'; input.min = '0'; }
+      input.onchange = () => {
+        sequence[key] = key === 'name' ? input.value : Number(input.value);
+        renderTimeline();
+      };
+      row.insertCell().append(input);
+    }
+    const pov = document.createElement('select');
+    pov.setAttribute('aria-label', `POV player for sequence ${index + 1}`);
+    for (const player of current?.players || []) option(pov, player.steamid, player.name);
+    if (!Array.from(pov.options).some(item => item.value === sequence.povSteamId)) {
+      option(pov, sequence.povSteamId, sequence.povSteamId);
+    }
+    pov.value = sequence.povSteamId;
+    pov.onchange = () => { sequence.povSteamId = pov.value; refreshClipActions(); };
+    row.insertCell().append(pov);
+    const actions = row.insertCell();
+    const edit = document.createElement('button');
+    edit.className = 'secondary';
+    edit.textContent = 'Edit';
+    edit.setAttribute('aria-label', `Edit clip ${index + 1}`);
+    edit.onclick = () => inspectClip(index);
+    const remove = document.createElement('button');
+    remove.className = 'secondary'; remove.textContent = 'Remove';
+    remove.setAttribute('aria-label', `Remove sequence ${index + 1}`);
+    remove.onclick = () => { sequences.splice(index, 1); renderSequences(); };
+    actions.append(edit, ' ', remove);
+  });
+  $('empty').hidden = sequences.length > 0;
+  $('save').disabled = !current || !sequences.length;
+  $('editGroup').disabled = $('save').disabled;
+  $('queue').disabled = $('save').disabled;
+  $('overlayOnly').disabled = $('save').disabled;
+  refreshClipActions();
+  renderTimeline();
+}
+const clipGroup = clip => clip.timelineGroup || 'Manual / imported';
+const clipHud = clip => clip.hudMode ?? (clip.deathNoticesOnly === true ? 'notices' :
+  clip.deathNoticesOnly === false ? 'demo' : undefined);
+function clipSetting(clip, key) {
+  if (key === 'hudMode') return clipHud(clip);
+  if (key === 'killfeedPlayerIds') return [...new Set(clip[key])].sort().join();
+  return clip[key];
+}
+function compatibleSelection() {
+  const [first, ...rest] = [...selectedClips];
+  return rest.length > 0 && rest.every(clip => clipGroup(clip) === clipGroup(first) &&
+    clip.povSteamId === first.povSteamId &&
+    clipFields.every(({ key }) => key === 'povSteamId' || clipSetting(clip, key) === clipSetting(first, key)));
+}
+function refreshClipActions() {
+  $('mergeSelected').disabled = !compatibleSelection();
+  $('mergeSelected').title = 'Select clips from the same timeline with matching POV and capture settings.';
+  $('removeSelected').disabled = selectedClips.size === 0;
+}
+$('removeSelected').onclick = () => {
+  sequences = sequences.filter(clip => !selectedClips.has(clip));
+  renderSequences();
+};
+$('mergeSelected').onclick = () => {
+  if (!compatibleSelection()) return;
+  const subset = sequences.filter(clip => selectedClips.has(clip)).sort((a, b) => a.startTick - b.startTick);
+  const first = subset[0];
+  const merged = { ...first, name: `${first.name} · ${subset.length} clips`.slice(0, 120),
+    endTick: Math.max(...subset.map(clip => clip.endTick)),
+    sourceTicks: [...new Set(subset.flatMap(clip => clip.sourceTicks || [clip.sourceTick]).filter(Number.isInteger))].sort((a, b) => a - b) };
+  if (!subset.every(clip => clip.round === first.round)) delete merged.round;
+  sequences = sequences.flatMap(clip => clip === first ? [merged] : selectedClips.has(clip) ? [] : [clip]);
+  selectedClips = new Set([merged]);
+  renderSequences();
+};
+function renderTimeline() {
+  const timeline = $('timeline');
+  timeline.replaceChildren();
+  if (!sequences.length) return;
+  const start = 0;
+  const end = Math.max(current?.durationTicks || 0, ...sequences.map(item => item.endTick));
+  if (start >= end) return;
+  const scale = document.createElement('div');
+  scale.className = 'timeline-scale';
+  for (let step = 0; step <= 5; step++) {
+    const label = document.createElement('span');
+    label.textContent = clockLabel((start + (end - start) * step / 5) / 64);
+    scale.append(label);
+  }
+  timeline.append(scale);
+  const groups = document.createElement('div');
+  groups.className = 'clip-groups';
+  timeline.append(groups);
+  const lanes = new Map();
+  for (const [index, sequence] of sequences.entries()) {
+    const group = sequence.timelineGroup || 'Manual / imported';
+    if (!lanes.has(group)) {
+      const row = document.createElement('div');
+      row.className = 'lanes';
+      const name = document.createElement('span');
+      name.className = 'group-name';
+      name.textContent = group;
+      const lane = document.createElement('div');
+      lane.className = 'timeline-lane';
+      row.append(name, lane);
+      groups.append(row);
+      lanes.set(group, lane);
+    }
+    const bar = document.createElement('button');
+    bar.style.left = `${(sequence.startTick - start) * 100 / (end - start)}%`;
+    bar.style.width = `${Math.max(0, sequence.endTick - sequence.startTick) * 100 / (end - start)}%`;
+    bar.title = `${sequence.name} · ${sequence.startTick}–${sequence.endTick}`;
+    bar.textContent = `#${index + 1}`;
+    bar.setAttribute('aria-label', bar.title);
+    bar.setAttribute('aria-pressed', selectedClips.has(sequence));
+    bar.onclick = () => inspectClip(index);
+    lanes.get(group).append(bar);
+  }
+}
+function inspectClip(index) {
+  const original = sequences[index];
+  const draft = { ...original };
+  const detail = $('clipDetail');
+  detail.replaceChildren();
+  const label = document.createElement('p');
+  label.textContent = [draft.timelineGroup, draft.eventType, draft.round && `Round ${draft.round}`,
+    `${((draft.endTick - draft.startTick) / 64).toFixed(2)} s`,
+    draft.sourceTick !== undefined && `Source tick ${draft.sourceTick}`].filter(Boolean).join(' · ');
+  detail.append(label);
+  const fields = document.createElement('div');
+  fields.className = 'row';
+  for (const [key, name, type] of [['name', 'Name', 'text'], ['startTick', 'Start tick', 'number'], ['endTick', 'End tick', 'number']]) {
+    const field = document.createElement('label');
+    const input = document.createElement('input');
+    Object.assign(input, { type, value: draft[key], min: 0, maxLength: 120 });
+    input.oninput = () => { draft[key] = type === 'number' ? Number(input.value) : input.value; };
+    field.append(name, input);
+    fields.append(field);
+  }
+  const povLabel = document.createElement('label');
+  const pov = document.createElement('select');
+  for (const player of current.players) option(pov, player.steamid, player.name);
+  if (![...pov.options].some(item => item.value === draft.povSteamId)) option(pov, draft.povSteamId, draft.povSteamId);
+  pov.value = draft.povSteamId;
+  pov.onchange = () => { draft.povSteamId = pov.value; };
+  povLabel.append('POV player', pov);
+  fields.append(povLabel);
+  const options = sequenceOptions(draft);
+  const error = document.createElement('p');
+  error.setAttribute('role', 'status');
+  detail.append(fields, options);
+  const sourceEvents = draft.eventType === 'Grenade' ? current.grenades : current.deaths;
+  const ticks = Array.isArray(draft.sourceTicks) ? draft.sourceTicks : [draft.sourceTick];
+  for (const tick of ticks.filter(Number.isInteger)) {
+    const event = sourceEvents.find(item => item.tick === tick);
+    if (!event) continue;
+    const source = document.createElement('p');
+    source.className = 'muted';
+    source.textContent = [event.tick, event.attacker_name, event.weapon, event.user_name].filter(Boolean).join(' · ');
+    detail.append(source);
+  }
+  detail.append(error);
+  $('confirmClip').onclick = () => {
+    if (!draft.name.trim() || !Number.isInteger(draft.startTick) || !Number.isInteger(draft.endTick) ||
+        draft.startTick < 0 || draft.endTick <= draft.startTick ||
+        draft.endTick > (current.durationTicks ?? 2147483647) || !validClipFields(options)) {
+      error.textContent = 'Enter a name and a tick range within the demo.';
+      return;
+    }
+    sequences[index] = draft;
+    $('clipDialog').close();
+    renderSequences();
+  };
+  $('clipDialog').showModal();
+}
+const clipFields = [
+  { area: 'Interface', key: 'hudMode', label: 'HUD', values: { demo: 'Demo HUD', native: 'Native player HUD',
+    player: 'Player-style demo HUD', notices: 'Death notices only' } },
+  { area: 'Interface', key: 'hideRadar', label: 'Native HUD radar', choices: ['Hide', 'Show'] },
+  { area: 'Interface', key: 'xray', label: 'X-ray', choices: ['On', 'Off'] },
+  { area: 'Interface', key: 'permanentDeathNotices', label: 'Permanent death notices', choices: ['On', 'Off'] },
+  { area: 'Interface', key: 'deathNoticeSeconds', label: 'Death notice seconds', min: 0, max: 120, step: 0.1 },
+  { area: 'Interface', key: 'killfeedPlayerIds', label: 'Kill feed players' },
+  { area: 'Recording', key: 'recordAudio', label: 'Game audio', choices: ['On', 'Off'] },
+  { area: 'Recording', key: 'muteMusic', label: 'Mute game music', choices: ['On', 'Off'] },
+  { area: 'Recording', key: 'recordDepth', label: 'Depth layer (EXR)', choices: ['On', 'Off'] },
+  { area: 'Recording', key: 'frameSampling', label: 'Motion blur capture FPS', min: 0, max: 2400, step: 1 },
+  { area: 'Visual', key: 'fov', label: 'FOV override', min: 1, max: 179, step: 0.1 },
+  { area: 'Visual', key: 'hideFlash', label: 'Hide flash effect', choices: ['On', 'Off'] },
+  { area: 'Visual', key: 'cameraPath', label: 'HLAE camera path (.xml)' },
+  { area: 'Players', key: 'povSteamId', label: 'POV player' },
+];
+function sequenceOptions(sequence, bulk = false) {
+  const options = document.createElement('div');
+  const nav = document.createElement('div');
+  nav.className = 'setting-nav';
+  nav.setAttribute('role', 'group');
+  nav.setAttribute('aria-label', 'Clip settings categories');
+  options.append(nav);
+  const fields = clipFields.filter(field => bulk || field.key !== 'povSteamId');
+  for (const area of new Set(fields.map(field => field.area))) {
+    const panel = document.createElement('div');
+    panel.className = 'field-grid setting-panel';
+    panel.hidden = nav.children.length > 0;
+    const button = document.createElement('button');
+    button.className = 'secondary';
+    button.textContent = area;
+    button.setAttribute('aria-pressed', !panel.hidden);
+    button.onclick = () => {
+      for (const child of nav.children) child.setAttribute('aria-pressed', child === button);
+      for (const child of options.querySelectorAll('.setting-panel')) child.hidden = child !== panel;
+    };
+    for (const field of fields.filter(item => item.area === area)) {
+      const { key, min, max, step, choices, values } = field;
+      if (key === 'killfeedPlayerIds') {
+        panel.append(killfeedPicker(sequence[key], next => { sequence[key] = next; }, bulk));
+        continue;
+      }
+      const label = document.createElement('label');
+      label.append(field.label);
+      let input;
+      if (choices || values || key === 'povSteamId') {
+        input = document.createElement('select');
+        option(input, '', bulk ? 'Keep existing' : 'Use default');
+        if (choices) {
+          option(input, 'true', choices[0]);
+          option(input, 'false', choices[1]);
+        } else if (values) {
+          for (const [value, caption] of Object.entries(values)) {
+            option(input, value, caption);
+            if (value === 'native' && !nativeHud.available) {
+              const unavailable = input.lastElementChild;
+              unavailable.disabled = true;
+              unavailable.title = nativeHud.reason;
+            }
+          }
+        } else for (const player of current.players) {
+          if (/^\d{17}$/.test(player.steamid)) option(input, player.steamid, player.name);
+        }
+      } else {
+        input = document.createElement('input');
+        if (key === 'cameraPath') {
+          input.placeholder = bulk ? 'Keep existing' : 'No camera path';
+          label.className = 'stretch';
+        } else Object.assign(input, { type: 'number', min, max, step, placeholder: bulk ? 'Keep existing' : 'Use default' });
+      }
+      input.value = (key === 'hudMode' ? clipHud(sequence) : sequence[key]) ?? '';
+      input.setAttribute('aria-label', field.label);
+      input.oninput = () => {
+        if (key === 'hudMode') delete sequence.deathNoticesOnly;
+        if (!input.value) delete sequence[key];
+        else sequence[key] = choices ? input.value === 'true' : input.type === 'number' ? Number(input.value) : input.value.trim();
+      };
+      label.append(input);
+      panel.append(label);
+    }
+    nav.append(button);
+    options.append(panel);
+  }
+  return options;
+}
+const validClipFields = options => [...options.querySelectorAll('input')].every(field => field.validity.valid);
+$('editGroup').onclick = async () => {
+  const scope = $('groupScope');
+  let draft = {};
+  let presets = new Map();
+  const preset = $('clipPreset');
+  const renderPresetChoices = chosen => {
+    preset.replaceChildren();
+    option(preset, '', 'Choose a preset');
+    for (const name of presets.keys()) option(preset, name, name);
+    preset.value = chosen;
+    $('deletePreset').disabled = !chosen;
+  };
+  const showDraft = () => $('groupOptions').replaceChildren(sequenceOptions(draft, true));
+  scope.replaceChildren();
+  option(scope, '', 'All clips');
+  if (selectedClips.size) {
+    option(scope, '$selected', 'Selected clips');
+    scope.value = '$selected';
+  }
+  for (const group of new Set(sequences.map(clipGroup))) option(scope, 'group:' + group, group);
+  renderPresetChoices('');
+  $('presetName').value = '';
+  showDraft();
+  preset.onchange = () => {
+    draft = { ...presets.get(preset.value) };
+    $('presetName').value = preset.value;
+    $('deletePreset').disabled = !preset.value;
+    showDraft();
+  };
+  $('savePreset').onclick = async () => {
+    const name = $('presetName').value.trim();
+    if (!name || !Object.keys(draft).length || !validClipFields($('groupOptions'))) {
+      $('groupError').textContent = 'Enter a preset name and at least one valid setting.';
+      return;
+    }
+    try {
+      presets = new Map((await post('/api/clip-presets', { name, settings: draft })).presets);
+      renderPresetChoices(name);
+      $('groupError').textContent = 'Preset saved.';
+    } catch (error) { $('groupError').textContent = error.message; }
+  };
+  $('deletePreset').onclick = async () => {
+    try {
+      presets = new Map((await post('/api/clip-presets', { name: preset.value, settings: null })).presets);
+      renderPresetChoices('');
+      $('groupError').textContent = 'Preset deleted.';
+    } catch (error) { $('groupError').textContent = error.message; }
+  };
+  $('confirmGroup').onclick = () => {
+    if (!validClipFields($('groupOptions'))) {
+      $('groupError').textContent = 'Check the capture setting ranges.';
+      return;
+    }
+    for (const clip of sequences) {
+      if (!scope.value || (scope.value === '$selected' ? selectedClips.has(clip) : 'group:' + clipGroup(clip) === scope.value)) {
+        Object.assign(clip, draft);
+      }
+    }
+    $('groupDialog').close();
+    renderSequences();
+  };
+  $('groupError').textContent = '';
+  $('groupDialog').showModal();
+  try {
+    presets = new Map((await api('/api/clip-presets')).presets);
+    if ($('groupDialog').open) renderPresetChoices('');
+  } catch (error) { $('groupError').textContent = error.message; }
+};
+$('demoList').onchange = () => {
+  if ($('demoList').value) $('demoPath').value = $('demoList').value;
+  $('demoFile').value = '';
+};
+$('demoPath').oninput = () => { $('demoFile').value = ''; };
+$('eventType').onchange = renderPlayer;
+function renderLibrary() {
+  $('demoCards').replaceChildren();
+  for (const file of replayFiles) {
+    const button = document.createElement('button');
+    button.className = 'secondary';
+    button.title = file;
+    const demo = current?.demo === file ? current : workspaces.get(file)?.demo;
+    if (demo?.hasThumbnail) {
+      const image = document.createElement('img');
+      image.alt = '';
+      image.src = mapImage(demo.header.map_name, 'thumbnail');
+      button.append(image);
+    }
+    const title = document.createElement('span');
+    title.textContent = fileName(file);
+    button.append(title);
+    if (demo) {
+      const meta = document.createElement('small');
+      const duration = demo.durationTicks ? clockLabel(demo.durationTicks / 64) : '';
+      meta.textContent = [demo.header.map_name, duration, `${demo.rounds.length} rounds`, `${(demo.bytes / 1e6).toFixed(1)} MB`].filter(Boolean).join(' · ');
+      button.append(meta);
+    }
+    if (current?.demo === file) button.setAttribute('aria-current', 'true');
+    button.onclick = () => { $('demoPath').value = file; analyze(); };
+    $('demoCards').append(button);
+  }
+  $('libraryHint').hidden = replayFiles.size > 0;
+}
+async function analyze() {
+  const request = ++demoRequest;
+  try {
+    message('Analyzing demo…');
+    if (current) workspaces.set(current.demo, { demo: current, sequences, settings: readRenderSettings(), player: playerId });
+    const file = $('demoPath').value.trim();
+    const saved = workspaces.get(file);
+    const demo = saved?.demo || await api('/api/analyze?path=' + encodeURIComponent(file));
+    if (request !== demoRequest) return false;
+    current = demo;
+    sequences = saved?.sequences || [];
+    selectedClips.clear();
+    if (saved) applyRenderSettings(saved.settings);
+    replayFiles.add(current.demo);
+    renderLibrary();
+    playerId = saved?.player || demo.players.find(player => /^\d{17}$/.test(player.steamid))?.steamid || '';
+    $('cinematicPov').replaceChildren();
+    for (const player of demo.players) {
+      if (/^\d{17}$/.test(player.steamid)) option($('cinematicPov'), player.steamid, player.name);
+    }
+    $('cinematicPov').value = playerId;
+    $('cinematicKillfeed').replaceChildren(killfeedPicker());
+    $('cinematicKillfeed').hidden = false;
+    $('cinematicTick').value = '0';
+    $('cinematicTick').max = demo.durationTicks ?? 2147483647;
+    radar = undefined;
+    if (demo.overview) {
+      radar = new Image();
+      radar.onload = () => { if (current === demo) drawPositions(); };
+      radar.src = mapImage(demo.header.map_name, 'radar');
+    }
+    $('importDialog').close();
+    renderPlayer(); renderSequences(); message('Demo ready.');
+    return true;
+  } catch (error) {
+    if (request !== demoRequest) return false;
+    $('importDialog').close();
+    message(error.message);
+    return false;
+  }
+}
+$('analyze').onclick = async () => {
+  const file = $('demoFile').files[0];
+  if (!file) return analyze();
+  $('analyze').disabled = true;
+  try {
+    message('Importing replay…');
+    const result = await api('/api/import-demo?' + new URLSearchParams({ name: file.name }),
+      { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file });
+    $('demoFile').value = '';
+    $('demoPath').value = result.path;
+    option($('demoList'), result.path, file.name);
+    await analyze();
+  } catch (error) {
+    $('importDialog').close();
+    message(error.message);
+  } finally { $('analyze').disabled = false; }
+};
+$('load').onclick = async () => {
+  try {
+    if (!$('projectList').value) throw new Error('Choose a project');
+    const project = await api('/api/project?name=' + encodeURIComponent($('projectList').value));
+    $('demoPath').value = project.demo;
+    if (await analyze()) {
+      sequences = project.sequences;
+      applyRenderSettings(project.settings);
+      renderSequences();
+      showScreen('generator');
+      message('Project loaded.');
+    }
+  } catch (error) { message(error.message); }
+};
+$('importJob').onclick = async () => {
+  try {
+    if (!$('chronoJobs').value) throw new Error('Choose a cs.chrono job');
+    const project = await api('/api/chrono-job?id=' + encodeURIComponent($('chronoJobs').value));
+    $('demoPath').value = project.demo;
+    if (!(await analyze())) return;
+    sequences = project.sequences;
+    applyRenderSettings(project.settings);
+    renderSequences();
+    showScreen('generator');
+    message(project.unsupported?.length ? `Job imported. Unsupported settings: ${project.unsupported.join(', ')}.` : 'Job imported.');
+  } catch (error) { message(error.message); }
+};
+function checks(container, entries, selected = []) {
+  container.replaceChildren();
+  for (const [value, name] of entries) {
+    const label = document.createElement('label');
+    const input = document.createElement('input');
+    input.type = 'checkbox'; input.value = value; input.checked = selected.includes(String(value));
+    label.append(input, name);
+    container.append(label);
+  }
+}
+const checkedValues = container => [...container.querySelectorAll(':checked')].map(input => input.value);
+const selected = id => checkedValues($(id));
+function killfeedPicker(ids, onChange, bulk = false) {
+  const fieldset = document.createElement('fieldset');
+  fieldset.className = 'stretch killfeed-picker';
+  const legend = document.createElement('legend');
+  legend.textContent = 'Kill feed players';
+  const controls = document.createElement('div');
+  controls.className = 'row';
+  const status = document.createElement('small');
+  status.setAttribute('aria-live', 'polite');
+  const all = document.createElement('button');
+  all.type = 'button';
+  all.className = 'secondary';
+  all.textContent = 'Show all players';
+  const players = document.createElement('div');
+  players.className = 'checks';
+  const names = new Map((ids || []).map(id => [id, id]));
+  for (const player of current.players) {
+    if (/^\d{17}$/.test(player.steamid)) names.set(player.steamid, player.name);
+  }
+  checks(players, names, ids);
+  const update = (next, keepExisting = false) => {
+    status.textContent = keepExisting ? 'Keep existing' : next.length ? `${next.length} selected` : 'All players';
+    all.disabled = !keepExisting && next.length === 0;
+  };
+  const apply = () => {
+    const next = checkedValues(players);
+    update(next);
+    onChange?.(next);
+  };
+  all.onclick = () => {
+    for (const input of players.querySelectorAll(':checked')) input.checked = false;
+    apply();
+  };
+  players.onchange = apply;
+  const help = document.createElement('small');
+  help.textContent = 'Select players to show their kills and deaths.';
+  update(ids || [], bulk && ids === undefined);
+  controls.append(status, all);
+  fieldset.append(legend, controls, players, help);
+  return fieldset;
+}
+let creatingClips = false;
+function refreshCreateConfirm() {
+  const type = $('createType').value;
+  $('createConfirm').disabled = creatingClips || !selected('createPlayers').length ||
+    !selected('createRounds').length || (type !== 'rounds' && !selected('createWeapons').length) ||
+    !$('before').validity.valid || !$('after').validity.valid;
+}
+function populateWeapons() {
+  const type = $('createType').value;
+  const players = new Set(selected('createPlayers'));
+  const source = type === 'rounds' ? [] : type === 'grenades' ? current.grenades : current.deaths;
+  const weapons = [...new Set(source.filter(event => players.has(type === 'kills' ? event.attacker_steamid : event.user_steamid) &&
+    (type !== 'kills' || event.attacker_steamid !== event.user_steamid) &&
+    (type !== 'grenades' || $('createPov').value === 'player' || event.targets?.length)).map(event => event.weapon || 'Unknown'))].sort();
+  $('weaponLegend').textContent = type === 'grenades' ? 'Utility types' : 'Weapons';
+  checks($('createWeapons'), weapons.map(weapon => [weapon, weapon]), weapons);
+  refreshCreateConfirm();
+}
+function configureCreate() {
+  const type = $('createType').value;
+  const onePlayer = type === 'rounds';
+  const checked = selected('createPlayers');
+  for (const input of $('createPlayers').querySelectorAll('input')) {
+    input.type = onePlayer ? 'radio' : 'checkbox';
+    input.name = 'createPlayer';
+    input.checked = (onePlayer ? checked.slice(0, 1) : checked).includes(input.value);
+  }
+  $('allPlayers').hidden = onePlayer;
+  $('createPov').disabled = onePlayer;
+  if ($('createPov').disabled) $('createPov').value = 'player';
+  $('weaponFilter').hidden = onePlayer;
+  $('combineLabel').hidden = !['kills', 'deaths'].includes(type);
+  populateWeapons();
+}
+for (const button of document.querySelectorAll('[data-select-all], [data-select-none]')) {
+  button.onclick = () => {
+    const target = button.dataset.selectAll || button.dataset.selectNone;
+    for (const input of $(target).querySelectorAll('input')) input.checked = Boolean(button.dataset.selectAll);
+    if (target === 'createPlayers') populateWeapons();
+    else refreshCreateConfirm();
+  };
+}
+$('createPlayers').onchange = populateWeapons;
+for (const id of ['createRounds', 'createWeapons', 'before', 'after']) $(id).onchange = refreshCreateConfirm;
+async function createClips(event, fromType = $('createType').value) {
+  const fromEvent = event !== undefined;
+  if (creatingClips) return;
+  const demo = current.demo;
+  const issue = $('createError');
+  issue.textContent = '';
+  creatingClips = true;
+  refreshCreateConfirm();
+  try {
+    const output = await post('/api/clips', { demo, type: fromType,
+      players: fromEvent ? [playerId] : selected('createPlayers'),
+      rounds: fromEvent ? [event.total_rounds_played + 1] : selected('createRounds').map(Number),
+      weapons: fromEvent ? [event.weapon || 'Unknown'] : selected('createWeapons'),
+      before: fromEvent ? 128 : Number($('before').value) * 64,
+      after: fromEvent ? 128 : Number($('after').value) * 64,
+      pov: fromEvent ? 'player' : $('createPov').value,
+      combine: !fromEvent && !$('combineLabel').hidden && $('combine').checked });
+    if (current?.demo !== demo || (!fromEvent && !$('createDialog').open)) return;
+    const planned = output.sequences.filter(clip => !fromEvent || event.tick === clip.sourceTick);
+    if (!planned.length) throw new Error('No clips match this selection.');
+    if (!fromEvent && $('replaceClips').checked) sequences = [];
+    const number = 1 + Math.max(0, ...sequences.map(clip => Number(clip.timelineGroup?.match(/^Timeline (\d+)$/)?.[1] || 0)));
+    sequences.push(...planned.map(clip => ({ ...clip, timelineGroup: `Timeline ${number}` })));
+    if (!fromEvent) $('createDialog').close();
+    renderSequences();
+    showScreen('generator');
+    message(`Added ${planned.length} clip${planned.length === 1 ? '' : 's'} to Timeline ${number}.`);
+  } catch (error) {
+    if (fromEvent) message(error.message);
+    else issue.textContent = error.message;
+  } finally { creatingClips = false; refreshCreateConfirm(); }
+}
+$('generate').onclick = () => {
+  const ids = current.players.filter(player => /^\d{17}$/.test(player.steamid));
+  checks($('createPlayers'), ids.map(player => [player.steamid, player.name]), [playerId || ids[0]?.steamid]);
+  checks($('createRounds'), [...new Set(current.rounds.map(round => round.round).filter(Number.isInteger))].map(round => [round, String(round)]));
+  $('createType').value = 'kills';
+  $('createPov').value = 'player';
+  $('before').value = '2';
+  $('after').value = '2';
+  $('combine').checked = true;
+  $('replaceClips').checked = false;
+  configureCreate();
+  $('createError').textContent = '';
+  $('createDialog').showModal();
+};
+$('createType').onchange = configureCreate;
+$('createPov').onchange = () => { if ($('createType').value === 'grenades') populateWeapons(); };
+$('createConfirm').onclick = () => createClips();
+$('add').onclick = () => {
+  sequences.push({ name: `Sequence ${sequences.length + 1}`, startTick: 0, endTick: 128,
+    povSteamId: playerId });
+  renderSequences();
+};
+$('save').onclick = async () => {
+  try {
+    const result = await post('/api/project', { demo: current.demo, sequences, settings: readRenderSettings() });
+    message(`Saved ${result.saved}`);
+    await loadProjects();
+  } catch (error) { message(error.message); }
+};
+api('/api/demos').then(({ demos, nativeHud: capability }) => {
+  if (capability) nativeHud = capability;
+  const nativeOption = $('cinematicHud').querySelector('[value="native"]');
+  nativeOption.disabled = !nativeHud.available;
+  nativeOption.title = nativeHud.reason || '';
+  demos.forEach(file => { option($('demoList'), file, fileName(file)); replayFiles.add(file); });
+  renderLibrary();
+})
+  .catch(error => message(error.message));
+async function loadProjects() {
+  const { projects } = await api('/api/projects');
+  $('projectList').replaceChildren(); option($('projectList'), '', 'Choose a project');
+  projects.forEach(name => option($('projectList'), name, name));
+}
+loadProjects().catch(error => message(error.message));
+api('/api/chrono-jobs').then(({ ids }) => ids.forEach(id => option($('chronoJobs'), id, id)))
+  .catch(error => message(error.message));
+
+function post(url, data) {
+  return api(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+}
+
+const numberSettings = ['width', 'height', 'fps', 'quality', 'warmup'];
+const toggleSettings = ['audio', 'overlay', 'concatenate'];
+const choiceSettings = ['encoder', 'audioCodec', 'output', 'overlayColor', 'overlayExtra'];
+function readRenderSettings() {
+  const settings = Object.fromEntries(numberSettings.map(key => [key, Number($(key).value)]));
+  for (const key of toggleSettings) settings[key] = $(key).checked;
+  for (const key of choiceSettings) settings[key] = $(key).value;
+  settings.overlayKeys = selected('overlayKeys');
+  return settings;
+}
+
+function applyRenderSettings(settings = {}) {
+  for (const key of numberSettings) if (Number.isInteger(settings[key])) $(key).value = settings[key];
+  for (const key of toggleSettings) if (typeof settings[key] === 'boolean') $(key).checked = settings[key];
+  for (const key of choiceSettings) if (settings[key]) $(key).value = settings[key];
+  for (const input of $('overlayKeys').querySelectorAll('input')) input.checked = settings.overlayKeys?.includes(input.value) ?? false;
+  updateOverlayPreview();
+}
+
+function updateOverlayPreview() {
+  $('overlayPreview').style.setProperty('--key-color', $('overlayColor').value);
+  const extra = $('overlayExtraPreview');
+  extra.replaceChildren();
+  for (const key of selected('overlayKeys')) {
+    const sample = document.createElement('kbd');
+    sample.textContent = key.toUpperCase();
+    if ($('overlayExtra').value === 'dynamic') sample.className = 'pressed';
+    extra.append(sample, ' ');
+  }
+  extra.hidden = extra.childElementCount === 0;
+}
+$('configureOverlay').onclick = () => $('overlayDialog').showModal();
+$('overlayColor').oninput = updateOverlayPreview;
+$('overlayKeys').onchange = updateOverlayPreview;
+$('overlayExtra').onchange = updateOverlayPreview;
+
+let lastSession;
+let activeCapture;
+let cinematicRequest = false;
+function refreshCinematic() {
+  const status = lastSession?.status;
+  const busy = ['Starting', 'Running', 'Closing'].includes(status);
+  const nativeMode = $('cinematicHud').value === 'native';
+  $('cinematicPovField').hidden = !nativeMode;
+  $('cinematicRadarField').hidden = !nativeMode;
+  $('openCinematic').disabled = !current || busy || Boolean(activeCapture) || cinematicRequest ||
+    (nativeMode && (!nativeHud.available || !$('cinematicPov').value));
+  $('closeCinematic').disabled = status !== 'Running' || cinematicRequest;
+  $('openCinematicFolder').disabled = !lastSession?.folder;
+  $('cinematicStatus').textContent = status || 'Editor is closed';
+  $('cinematicMessage').textContent = lastSession?.message ||
+    (current ? 'Open the editor to launch your replay.' : 'Import a demo to start a session.');
+}
+async function changeCinematic(url, settings) {
+  cinematicRequest = true;
+  refreshCinematic();
+  try {
+    await post(url, settings);
+    await refreshRenders();
+  } catch (error) { message(error.message); }
+  finally {
+    cinematicRequest = false;
+    refreshCinematic();
+  }
+}
+$('openCinematic').onclick = () => changeCinematic('/api/cinematic-start', { demo: current.demo,
+  width: Number($('cinematicWidth').value), height: Number($('cinematicHeight').value),
+  fps: Number($('cinematicFps').value), tick: Number($('cinematicTick').value), audio: $('cinematicAudio').checked,
+  hudMode: $('cinematicHud').value, povSteamId: $('cinematicHud').value === 'native' ? $('cinematicPov').value : undefined,
+  permanentDeathNotices: $('cinematicPermanentDeathNotices').checked, muteMusic: $('cinematicMuteMusic').checked,
+  hideRadar: $('cinematicHud').value === 'native' && $('cinematicHideRadar').checked, killfeedPlayerIds: selected('cinematicKillfeed') });
+$('cinematicHud').onchange = refreshCinematic;
+$('cinematicPov').onchange = refreshCinematic;
+$('closeCinematic').onclick = () => changeCinematic('/api/cinematic-stop', {});
+async function openOutput(id) {
+  try { await post('/api/open-output', { id }); } catch (error) { message(error.message); }
+}
+$('openCinematicFolder').onclick = () => openOutput('cinematic');
+
+let lastJobs;
+async function refreshRenders() {
+  const { jobs, active, cinematic } = await api('/api/renders');
+  lastSession = cinematic;
+  activeCapture = active;
+  refreshCinematic();
+  const sessionBusy = ['Starting', 'Running', 'Closing'].includes(cinematic?.status);
+  const snapshot = JSON.stringify([jobs, active, sessionBusy]);
+  if (lastJobs === snapshot) return;
+  lastJobs = snapshot;
+  $('renders').replaceChildren();
+  $('emptyRenders').hidden = jobs.length > 0;
+  $('queueCount').textContent = jobs.length ? String(jobs.length) : '';
+  $('startQueue').disabled = Boolean(active) || sessionBusy || !jobs.some(job => job.status === 'Queued');
+  for (const job of jobs) {
+    const row = $('renders').insertRow();
+    const type = job.settings.overlayOnly ? 'Overlay' : job.settings.output === 'frames' ? 'Image sequence' : 'Video';
+    row.insertCell().textContent = `${type} · ${job.sequences.length} sequence(s)`;
+    const status = job.status === 'Running' && job.id !== active ? 'Interrupted' : job.status;
+    row.insertCell().textContent = [status, job.message].filter(Boolean).join(' · ');
+    const output = row.insertCell();
+    for (const file of job.outputs) {
+      const line = document.createElement('div');
+      line.textContent = fileName(file);
+      line.title = file;
+      output.append(line);
+    }
+    const button = document.createElement('button');
+    button.className = 'secondary';
+    button.textContent = job.id === active ? 'Stop' : status === 'Queued' ? 'Start' : 'Render again';
+    button.disabled = sessionBusy || Boolean(active && job.id !== active);
+    button.onclick = async () => {
+      try {
+        await post(job.id === active ? '/api/render-stop' : '/api/render-start', { id: job.id });
+        await refreshRenders();
+      } catch (error) { message(error.message); }
+    };
+    const actions = row.insertCell();
+    const folder = document.createElement('button');
+    folder.className = 'secondary';
+    folder.textContent = 'Open folder';
+    folder.onclick = () => openOutput(job.id);
+    actions.append(button, ' ', folder);
+  }
+}
+$('startQueue').onclick = async () => {
+  try { await post('/api/queue-start', {}); await refreshRenders(); }
+  catch (error) { message(error.message); }
+};
+async function queue(overlayOnly) {
+  try {
+    const settings = { ...readRenderSettings(), overlayOnly };
+    await post('/api/renders', { demo: current.demo, sequences, settings });
+    await refreshRenders();
+    showScreen('queueScreen');
+    message('Added to the render queue.');
+  } catch (error) { message(error.message); }
+}
+$('queue').onclick = () => queue(false);
+$('overlayOnly').onclick = () => queue(true);
+async function pollRenders() {
+  try { await refreshRenders(); }
+  catch (error) { message(error.message); }
+  setTimeout(pollRenders, 2000);
+}
+drawPositions();
+renderPlayer();
+renderSequences();
+pollRenders();
+</script>
+</html>

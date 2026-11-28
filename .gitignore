@@ -1,0 +1,10 @@
+node_modules/
+.playwright-mcp/
+.vendor/
+.wheels/
+projects/
+renders/
+.tools/
+/analysis/
+/RECONSTRUCTION.md
+/screenshots/
