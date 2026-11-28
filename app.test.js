@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const { planKills } = require('./app');
-const { captureCommands, hudCommands, radarCommands, killfeedCommands } = require('./render');
+const { captureCommands, captureSessions, hudCommands, radarCommands, killfeedCommands, deathNoticeLifetime, depthOfFieldCommands } = require('./render');
 const path = require('node:path');
 const { attachUtilityTargets, planClips } = require('./demo');
 
@@ -60,6 +60,19 @@ test('handles HUD modes and reads booleans from older jobs', () => {
   assert(hudCommands({ hudMode: 'player' }).includes('cl_radar_show_all_players_when_spectating 0'));
   assert.deepEqual(hudCommands({ hudMode: 'native', deathNoticesOnly: true }), ['cl_draw_only_deathnotices 0']);
   assert.deepEqual(hudCommands({ hudMode: 'native', muteMusic: true }), ['cl_draw_only_deathnotices 0', 'snd_musicvolume 0']);
+  const muteCallouts = ['mirv_cvar_unhide_all', 'snd_setmixer VO vol 0', 'snd_setmixer voip vol 1',
+    'mirv_cvar_unlock_sv_cheats', 'snd_remove_soundevent Announcer.CTWin.CS2_Classic',
+    'snd_remove_soundevent Announcer.TWin.CS2_Classic', 'snd_remove_soundevent Announcer.RoundDraw.CS2_Classic'];
+  assert.deepEqual(hudCommands({ hudMode: 'notices', mutePlayerVoices: true }),
+    ['cl_draw_only_deathnotices 1', 'snd_voipvolume 0', ...muteCallouts]);
+  assert.deepEqual(hudCommands({ hudMode: 'native', mutePlayerVoices: true }),
+    ['cl_draw_only_deathnotices 0', 'snd_voipvolume 0', ...muteCallouts, 'mirv_pov_radio_audio 0']);
+  assert.deepEqual(hudCommands({ hudMode: 'native', muteVoiceChat: true }),
+    ['cl_draw_only_deathnotices 0', 'snd_voipvolume 0']);
+  assert.deepEqual(hudCommands({ hudMode: 'notices', muteGameCallouts: true }),
+    ['cl_draw_only_deathnotices 1', ...muteCallouts]);
+  assert.deepEqual(hudCommands({ hudMode: 'native', mutePlayerVoices: true, muteVoiceChat: false }),
+    ['cl_draw_only_deathnotices 0', ...muteCallouts, 'mirv_pov_radio_audio 0']);
   assert.deepEqual(radarCommands({ hudMode: 'demo', hideRadar: true }), []);
   assert(radarCommands({ hudMode: 'native', hideRadar: false }).includes('cl_drawhud_force_radar 0'));
 });
@@ -71,7 +84,9 @@ function captureHarness(capture) {
     { on(_id, callback) { handlers[name] = callback; } }]));
   let now = 0;
   let tick = 64;
-  const cvars = { cl_drawhud_force_radar: 0, snd_musicvolume: 0.7 };
+  const cvars = { cl_drawhud_force_radar: 0, snd_musicvolume: 0.7, snd_voipvolume: 0.8, r_dof_override: false,
+    r_dof_override_near_blurry: -25, r_dof_override_near_crisp: 0, r_dof_override_far_crisp: 180,
+    r_dof_override_far_blurry: 2000 };
   let savedRadar;
   class AdvancedfxCVar {
     static getIndexFromName(name) { return name in cvars ? name : undefined; }
@@ -137,14 +152,8 @@ test('records two clips in one playback, waiting for closure before seeking back
   assert(commands.includes('mirv_pov 1'));
   frame(96);
   assert.deepEqual(commands.slice(-3), ['spec_player 1', ...hidden]);
-  frame(124);
-  assert.equal(commands.at(-1), 'demo_pause');
-  const paused = commands.length;
-  frame(124, 1999);
-  assert.equal(commands.length, paused);
-  frame(124, 1);
-  assert.deepEqual(commands.slice(paused), ['demo_resume']);
   const firstStart = commands.length;
+  frame(124);
   frame(128);
   assert.deepEqual(commands.slice(firstStart), ['mirv_streams record start']);
   onStart();
@@ -159,11 +168,8 @@ test('records two clips in one playback, waiting for closure before seeking back
   assert.equal(commands.at(-1), 'demo_resume');
   frame(32);
   frame(64);
-  frame(92);
-  assert.equal(commands.at(-1), 'demo_pause');
-  frame(92, 2000);
-  assert.equal(commands.at(-1), 'demo_resume');
   const secondStart = commands.length;
+  frame(92);
   frame(96);
   assert.deepEqual(commands.slice(secondStart), ['mirv_streams record start']);
   onStart();
@@ -176,19 +182,56 @@ test('records two clips in one playback, waiting for closure before seeking back
   assert.equal(commands.filter(cmd => cmd === 'quit').length, 1);
 });
 
+test('restores radio in a new session and rebuilds a continuing permanent kill feed', () => {
+  const attempts = [
+    { startTick: 128, muteGameCallouts: false },
+    { startTick: 256, muteGameCallouts: true },
+    { startTick: 384, muteGameCallouts: true },
+    { startTick: 8192, muteGameCallouts: false },
+    { startTick: 8320, muteGameCallouts: true },
+    { startTick: 8448, muteGameCallouts: false, hideAssists: true },
+  ].map(sequence => ({ sequence: { permanentDeathNotices: true, ...sequence } }));
+  const sessions = captureSessions(attempts, 64);
+  assert.deepEqual(sessions, [
+    { first: 0, end: 3, initialFeedTick: undefined },
+    { first: 3, end: 5, initialFeedTick: 64 },
+    { first: 5, end: 6, initialFeedTick: undefined },
+  ]);
+
+  const { commands, frame } = captureHarness({ warmup: 64, initialFeedTick: sessions[1].initialFeedTick,
+    commands: [], hidePlaybackHud: [], clips: [{ ...attempts[3].sequence, endTick: 8320,
+      steamId: '76561199236203064', deathNoticeLifetime: 1e9, killfeedCommands: [], commands: [],
+      cameraCommands: [], radarCommands: [] }] });
+  frame(65);
+  assert(commands.includes('demo_gototick 64'));
+  assert(!commands.includes('demo_timescale 8'));
+  frame(64);
+  assert(commands.includes('mirv_deathmsg clear'));
+  assert.equal(commands.at(-1), 'demo_timescale 8');
+  frame(7872);
+  assert.equal(commands.at(-1), 'demo_timescale 1');
+  frame(8128, 21000);
+  frame(8192);
+  assert.equal(commands.at(-1), 'mirv_streams record start');
+});
+
 test('preserves the kill feed through forward clips and rebuilds it after rewinding', () => {
   const base = { steamId: '76561199236203064', nativeHud: false, commands: [], reset: [], cleanup: [], cameraCommands: [],
     radarCommands: [], killfeedCommands: [] };
-  const permanent = { ...base, permanentDeathNotices: true, deathNoticeLifetime: 86400 };
+  const options = { permanentDeathNotices: true, deathNoticeSeconds: 6 };
+  const permanent = { ...base, ...options, deathNoticeLifetime: deathNoticeLifetime(options) };
+  assert.equal(deathNoticeLifetime({ ...options, permanentDeathNotices: false }), 6);
   const clips = [
     { ...permanent, startTick: 128, endTick: 192, nativeHud: true, reset: ['mirv_pov 0'],
       radarCommands: radarCommands({ hudMode: 'native', hideRadar: true }),
-      cameraCommands: hudCommands({ hudMode: 'native', muteMusic: true }) },
+      cameraCommands: [...hudCommands({ hudMode: 'native', muteMusic: true, muteVoiceChat: true, muteGameCallouts: true }),
+        ...depthOfFieldCommands('strong')] },
     { ...permanent, startTick: 448, endTick: 512 },
     { ...permanent, startTick: 384, endTick: 448 },
     { ...base, startTick: 512, endTick: 576 },
   ];
   const { commands, cvars, frame, onStart, onEnd } = captureHarness({ warmup: 64, commands: [], hidePlaybackHud: [], clips });
+  const defaults = { ...cvars };
   const finish = tick => { onStart(); frame(tick); onEnd(); frame(tick, 1500); };
   const starts = () => commands.filter(command => command === 'mirv_streams record start').length;
   const clears = () => commands.filter(command => command === 'mirv_deathmsg clear').length;
@@ -196,14 +239,20 @@ test('preserves the kill feed through forward clips and rebuilds it after rewind
   frame();
   frame(128);
   assert.equal(starts(), 1);
-  assert.deepEqual(cvars, { cl_drawhud_force_radar: -1, snd_musicvolume: 0 });
+  assert.equal(cvars.cl_drawhud_force_radar, -1);
+  assert.equal(cvars.snd_musicvolume, 0);
+  assert.equal(cvars.snd_voipvolume, 0);
+  assert(commands.includes('snd_setmixer VO vol 0'));
+  assert.equal(cvars.r_dof_override, true);
+  assert.equal(cvars.r_dof_override_far_crisp, 140);
+  assert.equal(cvars.r_dof_override_far_blurry, 750);
   assert(commands.indexOf('mirv_pov 1') < commands.indexOf('cl_drawhud_force_radar -1'));
   cvars.cl_drawhud_force_radar = 1;
   onStart();
   assert.equal(cvars.cl_drawhud_force_radar, -1);
   assert.equal(commands.at(-1), 'mirv_panorama panelStyle panelId=HudRadar opacity=0');
   finish(192);
-  assert.deepEqual(cvars, { cl_drawhud_force_radar: 0, snd_musicvolume: 0.7 });
+  assert.deepEqual(cvars, defaults);
   assert(!commands.some(command => command.startsWith('demo_gototick')));
   frame(384);
   frame(448);
@@ -216,23 +265,63 @@ test('preserves the kill feed through forward clips and rebuilds it after rewind
   frame(320);
   frame(384);
   assert.equal(starts(), 3);
-  assert.deepEqual(commands.filter(command => command.startsWith('mirv_deathmsg lifetime')), ['mirv_deathmsg lifetime 86400']);
+  assert.deepEqual(commands.filter(command => command.startsWith('mirv_deathmsg lifetime')), ['mirv_deathmsg lifetime 1000000000']);
   finish(448);
   frame(448);
   frame(512);
   assert.equal(clears(), 2);
   assert.equal(starts(), 4);
   assert(commands.includes('mirv_deathmsg lifetime default'));
+  assert(!commands.some(command => command.startsWith('demo_timescale')));
+});
+
+test('fast-forwards long kill feed gaps and retries an overshot start at normal speed', () => {
+  const base = { steamId: '76561199236203064', permanentDeathNotices: true, deathNoticeLifetime: 1e9,
+    commands: [], reset: [], cleanup: [], cameraCommands: [], radarCommands: [], killfeedCommands: [] };
+  const clips = [{ ...base, startTick: 128, endTick: 192 }, { ...base, startTick: 1536, endTick: 1600 },
+    { ...base, startTick: 1280, endTick: 1344 }];
+  const { commands, frame, onStart, onEnd } = captureHarness({ warmup: 64, commands: [], hidePlaybackHud: [], clips });
+  const starts = () => commands.filter(command => command === 'mirv_streams record start').length;
+  const finish = tick => { onStart(); frame(tick); onEnd(); frame(tick, 1500); };
+  frame(64);
+  frame(64);
+  frame(128);
+  finish(192);
+  frame(193);
+  assert.equal(commands.at(-1), 'demo_timescale 8');
+  assert(!commands.some(command => command.startsWith('demo_gototick')));
+  frame(1216);
+  assert.equal(commands.at(-1), 'demo_timescale 1');
+  assert.equal(starts(), 1);
+  frame(1472);
+  frame(1536);
+  assert.equal(starts(), 2);
+  finish(1600);
+  frame(64);
+  assert.equal(commands.at(-1), 'demo_timescale 8');
+  frame(1280);
+  assert.deepEqual(commands.slice(-3), ['demo_timescale 1', 'demo_gototick 64', 'demo_resume']);
+  assert.equal(starts(), 2);
+  frame(64);
+  frame(1216);
+  frame(1280);
+  assert.equal(starts(), 3);
+  assert.deepEqual(commands.filter(command => command.startsWith('demo_timescale')), [
+    'demo_timescale 8', 'demo_timescale 1', 'demo_timescale 8', 'demo_timescale 1',
+  ]);
 });
 
 test('only selected attackers and victims appear in the kill feed and rules reset for the next clip', () => {
   const player = '76561199236203064';
   const other = '76561198343814128';
-  const filters = killfeedCommands([player, other, player]);
+  const hideAssists = 'mirv_deathmsg filter add assisterId=-1 assistedflash=0';
+  assert.deepEqual(killfeedCommands([], true), [hideAssists]);
+  const filters = killfeedCommands([player, other, player], true);
   assert.deepEqual(filters, [
     'mirv_deathmsg filter add block=1',
     `mirv_deathmsg filter add attackerMatch=x${other} block=0`, `mirv_deathmsg filter add victimMatch=x${other} block=0`,
     `mirv_deathmsg filter add attackerMatch=x${player} block=0`, `mirv_deathmsg filter add victimMatch=x${player} block=0`,
+    hideAssists,
   ]);
   const base = { steamId: player, nativeHud: false, commands: [], reset: [], cleanup: [], cameraCommands: [], radarCommands: [],
     permanentDeathNotices: true, deathNoticeLifetime: 86400 };
@@ -240,7 +329,7 @@ test('only selected attackers and victims appear in the kill feed and rules rese
     { ...base, startTick: 288, endTick: 352, killfeedCommands: [] }];
   const { frame, commands, onStart, onEnd } = captureHarness({ warmup: 64, commands: [], hidePlaybackHud: [], clips });
   frame();
-  assert.deepEqual(commands.slice(0, 6), ['mirv_deathmsg filter clear', ...filters]);
+  assert.deepEqual(commands.slice(0, filters.length + 1), ['mirv_deathmsg filter clear', ...filters]);
   frame();
   frame(128);
   onStart();

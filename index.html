@@ -50,6 +50,7 @@
   label { display: grid; gap: 8px; min-width: 0; color: var(--body); font-size: 13px }
   input, select, button { font: inherit; border-radius: 8px; min-height: 40px }
   input, select { background: var(--inset); border: 1px solid var(--border); color: var(--ink); padding: 8px 12px; max-width: 100% }
+  input:disabled { opacity: .55 }
   input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
   input[type=number] { width: 105px }
   button { border: 1px solid transparent; background: var(--accent); color: var(--canvas); padding: 6px 14px; font-weight: 600; cursor: pointer }
@@ -114,7 +115,10 @@
   .overlay-preview kbd.pressed { background: var(--key-color, #ff0000); text-shadow: 0 1px 3px #000 }
   .setting-nav { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 }
   .setting-nav button { min-height: 32px }
-  .setting-panel { min-height: 110px }
+  .setting-panel { padding: 12px; border: 1px solid var(--line); border-radius: 8px; min-height: 110px }
+  .setting-checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px }
+  .setting-checks .check { min-height: 36px; padding: 5px 8px; gap: 8px; background: var(--inset); border: 1px solid var(--line); border-radius: 6px }
+  .setting-checks input[type=checkbox] { flex: none; margin: 0; width: 15px; height: 15px }
   summary { cursor: pointer; font-weight: 650 }
   details[open] > summary { margin-bottom: 12px }
   #groupDialog > .row:last-child, #clipDialog > .row:last-child { margin-top: 14px }
@@ -123,6 +127,7 @@
   code { overflow-wrap: anywhere }
   @media(max-width: 980px) { .split { grid-template-columns: 1fr } }
   @media(max-width: 768px) { .topbar { align-items: flex-start; flex-direction: column; gap: 8px } .workspace, .render-columns { grid-template-columns: minmax(0, 1fr) } .library { position: static } main { padding-top: 16px } }
+  @media(max-width: 540px) { .setting-panel, .setting-checks, #cinematicScreen .field-grid { grid-template-columns: minmax(0, 1fr) } }
 </style>
 <header>
   <div class="topbar layout">
@@ -205,6 +210,7 @@
         <label>Video encoder<select id="encoder"><option value="libx264">H.264 · CPU</option><option value="h264_amf">H.264 · AMD</option><option value="av1_amf">AV1 · AMD</option></select></label>
         <label>Audio codec<select id="audioCodec"><option value="aac">AAC</option><option value="libmp3lame">MP3</option></select></label>
         <label>Warm-up ticks<input id="warmup" type="number" min="0" max="8192" value="192"></label>
+        <label class="check"><input id="keepIntermediate" type="checkbox"> Keep intermediate files</label>
       </div></details></section>
       <section>
         <div class="row actions"><h3>Clip timeline</h3><div class="row"><button id="add" class="secondary" disabled>Add manual</button><button id="mergeSelected" class="secondary" disabled>Merge selected</button><button id="removeSelected" class="secondary" disabled>Remove selected</button></div></div>
@@ -228,11 +234,18 @@
           <label>HUD<select id="cinematicHud" aria-describedby="cinematicNativeHudStatus"><option value="demo">Demo HUD</option><option value="native" disabled>Native player HUD</option><option value="player">Player-style demo HUD</option><option value="notices">Death notices only</option></select></label>
           <small id="cinematicNativeHudStatus" class="stretch" hidden></small>
           <label id="cinematicPovField" hidden>POV player<select id="cinematicPov"></select></label>
-          <label class="check" id="cinematicRadarField" hidden><input id="cinematicHideRadar" type="checkbox"> Hide radar</label>
-          <label class="check"><input id="cinematicPermanentDeathNotices" type="checkbox"> Permanent death notices</label>
-          <label class="check"><input id="cinematicAudio" type="checkbox" checked> Game audio</label>
-          <label class="check"><input id="cinematicMuteMusic" type="checkbox"> Mute game music</label>
+          <fieldset class="stretch"><legend>Interface</legend><div class="setting-checks">
+            <label class="check"><input id="cinematicPermanentDeathNotices" type="checkbox"> Permanent death notices</label>
+            <label class="check"><input id="cinematicHideAssists" type="checkbox"> Hide assists</label>
+            <label class="check" id="cinematicRadarField" hidden><input id="cinematicHideRadar" type="checkbox"> Hide radar</label>
+          </div></fieldset>
           <div id="cinematicKillfeed" class="stretch" hidden></div>
+          <fieldset class="stretch"><legend>Audio</legend><div class="setting-checks">
+            <label class="check"><input id="cinematicAudio" type="checkbox" checked> Record game audio</label>
+            <label class="check"><input id="cinematicMuteMusic" type="checkbox"> Mute game music</label>
+            <label class="check"><input id="cinematicMuteVoiceChat" type="checkbox"> Mute voice chat</label>
+            <label class="check"><input id="cinematicMuteGameCallouts" type="checkbox"> Mute radio</label>
+          </div></fieldset>
         </div></section>
         <section class="stack"><h3>Session status</h3>
           <strong id="cinematicStatus">Editor is closed</strong><span id="cinematicMessage" class="muted">Import a demo to start a session.</span>
@@ -308,7 +321,7 @@
     <label>Preset name<input id="presetName" maxlength="40" autocomplete="off"></label>
     <button id="savePreset" class="secondary">Save preset</button><button id="deletePreset" class="secondary" disabled>Delete preset</button>
   </div>
-  <p class="muted">Only values entered here are applied to the selected clips.</p>
+  <p class="muted">Only values entered here are applied. A dash in a checkbox keeps each clip’s current setting.</p>
   <div id="groupOptions"></div>
   <p id="groupError" role="status"></p>
   <div class="row actions"><label>Apply to<select id="groupScope"></select></label><div class="row"><button id="confirmGroup">Apply settings</button><button class="secondary" data-close="groupDialog">Cancel</button></div></div>
@@ -708,18 +721,22 @@ function inspectClip(index) {
 const clipFields = [
   { area: 'Interface', key: 'hudMode', label: 'HUD', values: { demo: 'Demo HUD', native: 'Native player HUD',
     player: 'Player-style demo HUD', notices: 'Death notices only' } },
-  { area: 'Interface', key: 'hideRadar', label: 'Native HUD radar', choices: ['Hide', 'Show'] },
-  { area: 'Interface', key: 'xray', label: 'X-ray', choices: ['On', 'Off'] },
-  { area: 'Interface', key: 'permanentDeathNotices', label: 'Permanent death notices', choices: ['On', 'Off'] },
-  { area: 'Interface', key: 'deathNoticeSeconds', label: 'Death notice seconds', min: 0, max: 120, step: 0.1 },
+  { area: 'Interface', key: 'deathNoticeSeconds', label: 'Death notice duration (seconds)', min: 0, max: 999999, step: 0.1 },
+  { area: 'Interface', key: 'hideRadar', label: 'Hide Native HUD radar', checkbox: true, inherit: true },
+  { area: 'Interface', key: 'xray', label: 'Show X-ray', checkbox: true, inherit: true },
+  { area: 'Interface', key: 'permanentDeathNotices', label: 'Permanent death notices', checkbox: true },
+  { area: 'Interface', key: 'hideAssists', label: 'Hide assists', checkbox: true },
   { area: 'Interface', key: 'killfeedPlayerIds', label: 'Kill feed players' },
-  { area: 'Recording', key: 'recordAudio', label: 'Game audio', choices: ['On', 'Off'] },
-  { area: 'Recording', key: 'muteMusic', label: 'Mute game music', choices: ['On', 'Off'] },
-  { area: 'Recording', key: 'recordDepth', label: 'Depth layer (EXR)', choices: ['On', 'Off'] },
-  { area: 'Recording', key: 'frameSampling', label: 'Motion blur capture FPS', min: 0, max: 2400, step: 1 },
+  { area: 'Recording', key: 'recordAudio', label: 'Record game audio', checkbox: true, inherit: true },
+  { area: 'Recording', key: 'muteMusic', label: 'Mute game music', checkbox: true },
+  { area: 'Recording', key: 'muteVoiceChat', label: 'Mute voice chat', checkbox: true },
+  { area: 'Recording', key: 'muteGameCallouts', label: 'Mute radio', checkbox: true },
+  { area: 'Recording', key: 'recordDepth', label: 'Export depth layer (EXR)', checkbox: true },
+  { area: 'Visual', key: 'frameSampling', label: 'Motion blur', values: { 0: 'Off', 300: '300 FPS', 600: '600 FPS', 900: '900 FPS' } },
+  { area: 'Visual', key: 'depthOfField', label: 'Depth of field', values: { off: 'Off', soft: 'Soft', universal: 'Medium', strong: 'Strong' } },
   { area: 'Visual', key: 'fov', label: 'FOV override', min: 1, max: 179, step: 0.1 },
-  { area: 'Visual', key: 'hideFlash', label: 'Hide flash effect', choices: ['On', 'Off'] },
   { area: 'Visual', key: 'cameraPath', label: 'HLAE camera path (.xml)' },
+  { area: 'Visual', key: 'hideFlash', label: 'Hide flash effect', checkbox: true },
   { area: 'Players', key: 'povSteamId', label: 'POV player' },
 ];
 function sequenceOptions(sequence, bulk = false) {
@@ -729,6 +746,7 @@ function sequenceOptions(sequence, bulk = false) {
   nav.setAttribute('role', 'group');
   nav.setAttribute('aria-label', 'Clip settings categories');
   options.append(nav);
+  let durationInput;
   const fields = clipFields.filter(field => bulk || field.key !== 'povSteamId');
   for (const area of new Set(fields.map(field => field.area))) {
     const panel = document.createElement('div');
@@ -742,22 +760,51 @@ function sequenceOptions(sequence, bulk = false) {
       for (const child of nav.children) child.setAttribute('aria-pressed', child === button);
       for (const child of options.querySelectorAll('.setting-panel')) child.hidden = child !== panel;
     };
-    for (const field of fields.filter(item => item.area === area)) {
-      const { key, min, max, step, choices, values } = field;
+    const areaFields = fields.filter(item => item.area === area);
+    const checks = document.createElement('div');
+    checks.className = 'setting-checks stretch';
+    if (!bulk && areaFields.some(field => field.inherit)) {
+      const hint = document.createElement('small');
+      hint.className = 'stretch';
+      hint.textContent = 'A dash uses the project or game default.';
+      checks.append(hint);
+    }
+    for (const field of areaFields) {
+      const { key, min, max, step, values, checkbox, inherit } = field;
       if (key === 'killfeedPlayerIds') {
         panel.append(killfeedPicker(sequence[key], next => { sequence[key] = next; }, bulk));
         continue;
       }
       const label = document.createElement('label');
+      if (checkbox) {
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        const threeStates = bulk || inherit;
+        const update = () => {
+          input.checked = sequence[key] === true;
+          input.indeterminate = threeStates && sequence[key] === undefined;
+          if (key === 'permanentDeathNotices' && durationInput) durationInput.disabled = input.checked;
+        };
+        update();
+        input.onchange = () => {
+          if (threeStates && sequence[key] === false) delete sequence[key];
+          else if (threeStates) sequence[key] = sequence[key] === undefined;
+          else sequence[key] = input.checked;
+          update();
+        };
+        label.className = 'check';
+        label.append(input, field.label);
+        if (!checks.parentElement) panel.append(checks);
+        checks.append(label);
+        continue;
+      }
       label.append(field.label);
       let input;
-      if (choices || values || key === 'povSteamId') {
+      const visualPreset = key === 'frameSampling' || key === 'depthOfField';
+      if (values || key === 'povSteamId') {
         input = document.createElement('select');
-        option(input, '', bulk ? 'Keep existing' : 'Use default');
-        if (choices) {
-          option(input, 'true', choices[0]);
-          option(input, 'false', choices[1]);
-        } else if (values) {
+        if (bulk || !visualPreset) option(input, '', bulk ? 'Keep existing' : 'Use default');
+        if (values) {
           for (const [value, caption] of Object.entries(values)) {
             option(input, value, caption);
             if (value === 'native' && !nativeHud.available) {
@@ -766,6 +813,9 @@ function sequenceOptions(sequence, bulk = false) {
               unavailable.title = nativeHud.reason;
             }
           }
+          if (key === 'frameSampling' && sequence[key] !== undefined && !Object.hasOwn(values, sequence[key])) {
+            option(input, sequence[key], `Custom (${sequence[key]} FPS)`);
+          }
         } else for (const player of current.players) {
           if (/^\d{17}$/.test(player.steamid)) option(input, player.steamid, player.name);
         }
@@ -773,15 +823,20 @@ function sequenceOptions(sequence, bulk = false) {
         input = document.createElement('input');
         if (key === 'cameraPath') {
           input.placeholder = bulk ? 'Keep existing' : 'No camera path';
-          label.className = 'stretch';
         } else Object.assign(input, { type: 'number', min, max, step, placeholder: bulk ? 'Keep existing' : 'Use default' });
       }
-      input.value = (key === 'hudMode' ? clipHud(sequence) : sequence[key]) ?? '';
+      if (key === 'deathNoticeSeconds') {
+        durationInput = input;
+        durationInput.disabled = sequence.permanentDeathNotices === true;
+      }
+      input.value = (key === 'hudMode' ? clipHud(sequence) : sequence[key]) ??
+        (!bulk && visualPreset ? (key === 'frameSampling' ? '0' : 'off') : '');
       input.setAttribute('aria-label', field.label);
       input.oninput = () => {
         if (key === 'hudMode') delete sequence.deathNoticesOnly;
         if (!input.value) delete sequence[key];
-        else sequence[key] = choices ? input.value === 'true' : input.type === 'number' ? Number(input.value) : input.value.trim();
+        else if (key === 'frameSampling' || input.type === 'number') sequence[key] = Number(input.value);
+        else sequence[key] = input.value.trim();
       };
       label.append(input);
       panel.append(label);
@@ -1165,12 +1220,13 @@ function post(url, data) {
 }
 
 const numberSettings = ['width', 'height', 'fps', 'quality', 'warmup'];
-const toggleSettings = ['audio', 'overlay', 'concatenate'];
+const toggleSettings = ['audio', 'overlay', 'concatenate', 'keepIntermediate'];
 const choiceSettings = ['encoder', 'audioCodec', 'output', 'overlayColor', 'overlayExtra'];
 const preferenceControls = [...numberSettings, ...toggleSettings, ...choiceSettings,
   'eventType', 'createType', 'createPov', 'before', 'after', 'combine',
   'cinematicWidth', 'cinematicHeight', 'cinematicFps', 'cinematicHud', 'cinematicAudio',
-  'cinematicHideRadar', 'cinematicPermanentDeathNotices', 'cinematicMuteMusic'];
+  'cinematicHideRadar', 'cinematicPermanentDeathNotices', 'cinematicHideAssists', 'cinematicMuteMusic',
+  'cinematicMuteVoiceChat', 'cinematicMuteGameCallouts'];
 const preferenceCookie = 'cinematics_settings=';
 const preferences = {};
 let savedPreferences = {};
@@ -1178,6 +1234,8 @@ try {
   const cookie = document.cookie.split('; ').find(value => value.startsWith(preferenceCookie));
   if (cookie) savedPreferences = JSON.parse(decodeURIComponent(cookie.slice(preferenceCookie.length))) || {};
 } catch {}
+savedPreferences.cinematicMuteVoiceChat ??= savedPreferences.cinematicMutePlayerVoices;
+savedPreferences.cinematicMuteGameCallouts ??= savedPreferences.cinematicMutePlayerVoices;
 function savePreferences() {
   document.cookie = preferenceCookie + encodeURIComponent(JSON.stringify(preferences)) +
     '; Max-Age=31536000; Path=/; SameSite=Strict';
@@ -1276,6 +1334,8 @@ $('openCinematic').onclick = () => changeCinematic('/api/cinematic-start', { dem
   fps: Number($('cinematicFps').value), tick: Number($('cinematicTick').value), audio: $('cinematicAudio').checked,
   hudMode: $('cinematicHud').value, povSteamId: $('cinematicHud').value === 'native' ? $('cinematicPov').value : undefined,
   permanentDeathNotices: $('cinematicPermanentDeathNotices').checked, muteMusic: $('cinematicMuteMusic').checked,
+  hideAssists: $('cinematicHideAssists').checked, muteVoiceChat: $('cinematicMuteVoiceChat').checked,
+  muteGameCallouts: $('cinematicMuteGameCallouts').checked,
   hideRadar: $('cinematicHud').value === 'native' && $('cinematicHideRadar').checked, killfeedPlayerIds: selected('cinematicKillfeed') });
 $('cinematicHud').onchange = refreshCinematic;
 $('cinematicPov').onchange = refreshCinematic;

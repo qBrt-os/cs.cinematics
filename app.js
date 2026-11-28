@@ -5,7 +5,7 @@ const { execFile } = require('node:child_process');
 const { pipeline } = require('node:stream/promises');
 const { randomUUID } = require('node:crypto');
 const { parseEvent } = require('@laihoe/demoparser2');
-const { renderClips, renderOverlay, cinematicSession, concatenateClips, nativeHudStatus, videoCodecs } = require('./render');
+const { renderClips, renderOverlay, cinematicSession, concatenateClips, depthOfFieldPresets, nativeHudStatus, videoCodecs } = require('./render');
 const { analyzeDemo, planClips, positionsAt, actionGapTicks } = require('./demo');
 const { createMapReader } = require('./maps');
 
@@ -80,22 +80,34 @@ function validProject(project) {
         !validClipOptions(s))) {
     throw new Error('Invalid sequences');
   }
-  return { version: 1, demo, sequences: project.sequences };
+  return { version: 1, demo, sequences: project.sequences.map(splitVoiceMute) };
+}
+
+function splitVoiceMute({ mutePlayerVoices, ...settings }) {
+  if (mutePlayerVoices !== undefined) {
+    settings.muteVoiceChat ??= mutePlayerVoices;
+    settings.muteGameCallouts ??= mutePlayerVoices;
+  }
+  return settings;
 }
 
 const clipOptions = ['recordAudio', 'recordDepth', 'xray', 'hudMode', 'deathNoticesOnly', 'hideFlash', 'cameraPath', 'frameSampling', 'fov',
-  'deathNoticeSeconds', 'permanentDeathNotices', 'muteMusic', 'hideRadar', 'killfeedPlayerIds', 'povSteamId'];
+  'depthOfField', 'deathNoticeSeconds', 'permanentDeathNotices', 'hideAssists', 'muteMusic', 'mutePlayerVoices', 'muteVoiceChat', 'muteGameCallouts',
+  'hideRadar', 'killfeedPlayerIds', 'povSteamId'];
 function validClipOptions(options) {
   const { recordAudio, recordDepth, xray, hudMode, deathNoticesOnly, hideFlash, cameraPath, frameSampling, fov,
-    deathNoticeSeconds, permanentDeathNotices, muteMusic, hideRadar, killfeedPlayerIds, povSteamId } = options;
-  return [recordAudio, recordDepth, xray, deathNoticesOnly, hideFlash, permanentDeathNotices, muteMusic, hideRadar]
+    depthOfField, deathNoticeSeconds, permanentDeathNotices, hideAssists, muteMusic, mutePlayerVoices, muteVoiceChat, muteGameCallouts,
+    hideRadar, killfeedPlayerIds, povSteamId } = options;
+  return [recordAudio, recordDepth, xray, deathNoticesOnly, hideFlash, permanentDeathNotices, hideAssists, muteMusic, mutePlayerVoices,
+    muteVoiceChat, muteGameCallouts, hideRadar]
     .every(value => value === undefined || typeof value === 'boolean') &&
     (hudMode === undefined || ['demo', 'player', 'native', 'notices'].includes(hudMode)) &&
     (cameraPath === undefined || (typeof cameraPath === 'string' && cameraPath.length <= 4096 && path.isAbsolute(cameraPath) &&
       !/[\x00-\x1f";{}]/.test(cameraPath) && path.extname(cameraPath).toLowerCase() === '.xml')) &&
     (frameSampling === undefined || (Number.isInteger(frameSampling) && frameSampling >= 0 && frameSampling <= 2400)) &&
     (fov === undefined || (Number.isFinite(fov) && fov >= 1 && fov <= 179)) &&
-    (deathNoticeSeconds === undefined || (Number.isFinite(deathNoticeSeconds) && deathNoticeSeconds >= 0 && deathNoticeSeconds <= 120)) &&
+    (depthOfField === undefined || depthOfFieldPresets.has(depthOfField)) &&
+    (deathNoticeSeconds === undefined || (Number.isFinite(deathNoticeSeconds) && deathNoticeSeconds >= 0 && deathNoticeSeconds <= 999999)) &&
     (killfeedPlayerIds === undefined || (Array.isArray(killfeedPlayerIds) && killfeedPlayerIds.length <= 64 &&
       killfeedPlayerIds.every(id => typeof id === 'string' && /^\d{17}$/.test(id)))) &&
     (povSteamId === undefined || (typeof povSteamId === 'string' && /^\d{17}$/.test(povSteamId)));
@@ -125,13 +137,22 @@ function importReference(id) {
   const project = validProject({ demo, sequences: original.map(s => {
     const video = captureByNumber.get(s.number);
     const options = s.settings || {};
+    const depthOfField = video?.dofPreset ?? options.dofPreset;
+    const showAssists = video?.showAssists ?? options.showAssists;
+    const playerVoices = video?.playerVoicesEnabled ?? options.playerVoices;
+    const lifetime = options.overrideDeathNoticesDuration ? options.deathNoticesDuration : undefined;
+    const permanentDeathNotices = lifetime >= 999999;
     const ticks = (s.sourceEvents || []).map(event => event.tick).filter(Number.isInteger);
     return { name: s.name, startTick: s.startTick, endTick: s.endTick, povSteamId: s.playerSteamId,
       sourceTick: ticks[0], sourceTicks: ticks.length > 1 ? ticks : undefined, round: s.roundNumber,
       frameSampling: video?.motionBlurCaptureFramerate || 0, recordAudio: options.recordAudio, recordDepth: options.recordDepth,
       xray: options.showXRay, deathNoticesOnly: options.showOnlyDeathNotices,
       hudMode: nativeHud && options.showOnlyDeathNotices !== true ? 'native' : undefined,
-      deathNoticeSeconds: options.overrideDeathNoticesDuration ? options.deathNoticesDuration : undefined,
+      depthOfField: depthOfFieldPresets.has(depthOfField) ? depthOfField : undefined,
+      hideAssists: typeof showAssists === 'boolean' ? !showAssists : undefined,
+      muteVoiceChat: typeof playerVoices === 'boolean' ? !playerVoices : undefined,
+      permanentDeathNotices: permanentDeathNotices || undefined,
+      deathNoticeSeconds: permanentDeathNotices ? undefined : lifetime,
       fov: options.fovEnabled ? options.fov : undefined };
   }) });
   const encoder = config.ffmpegSettings?.encoder;
@@ -150,14 +171,15 @@ function importReference(id) {
       const options = s.settings || {};
       return [options.separateViewmodel && 'Viewmodel layer',
         options.reshadePresetId && 'ReShade preset', options.overrideCfg && 'Custom game commands',
-        options.playerVoices && 'Player voices', options.killfeedSettings?.enabled && 'Custom killfeed styling'];
+        options.playerVoices && options.separatePlayerVoices && 'Separate player voice track',
+        options.dofNearBlurEnabled && 'Near depth-of-field blur', options.killfeedSettings?.enabled && 'Custom killfeed styling'];
     })].filter(Boolean).filter((value, index, all) => all.indexOf(value) === index) };
 }
 
 function validRenderSettings(settings) {
   const { width, height, fps, quality, audio, overlay = false, overlayOnly = false, warmup = 192,
     encoder = 'libx264', audioCodec = 'aac', output = 'video', overlayColor = '#ff0000',
-    overlayExtra = 'dynamic', overlayKeys = [], concatenate = false } = settings || {};
+    overlayExtra = 'dynamic', overlayKeys = [], concatenate = false, keepIntermediate = false } = settings || {};
   if (![width, height, fps, quality, warmup].every(Number.isInteger) || width % 2 || height % 2 ||
       width < 640 || width > 7680 || height < 360 || height > 4320 || fps < 24 || fps > 240 ||
       quality < 0 || quality > 51 || warmup < 0 || warmup > 8192 ||
@@ -165,11 +187,11 @@ function validRenderSettings(settings) {
       !['video', 'frames'].includes(output) ||
       !/^#[0-9a-f]{6}$/i.test(overlayColor) || !['dynamic', 'always'].includes(overlayExtra) ||
       !Array.isArray(overlayKeys) || overlayKeys.some(key => !['shift', 'ctrl', 'space'].includes(key)) ||
-      [audio, overlay, overlayOnly, concatenate].some(value => typeof value !== 'boolean')) {
+      [audio, overlay, overlayOnly, concatenate, keepIntermediate].some(value => typeof value !== 'boolean')) {
     throw new Error('Invalid capture settings');
   }
   return { width, height, fps, quality, audio, overlay, overlayOnly, warmup, encoder, audioCodec, output,
-    overlayColor, overlayExtra, overlayKeys, concatenate };
+    overlayColor, overlayExtra, overlayKeys, concatenate, keepIntermediate };
 }
 
 function checkConcatenation(sequences, settings) {
@@ -207,6 +229,24 @@ function getRenderJobs() {
   }).sort((a, b) => a.createdAt - b.createdAt);
 }
 
+async function removeRenderIntermediates(folder, intermediates) {
+  const root = await fs.promises.realpath(folder);
+  if (path.relative(path.resolve(folder), root)) throw new Error('The render folder redirects to another location.');
+  for (const file of intermediates) {
+    let target;
+    try { target = await fs.promises.realpath(file); }
+    catch (error) {
+      if (error.code === 'ENOENT') continue;
+      throw error;
+    }
+    const relative = path.relative(root, target);
+    if (!relative || relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) {
+      throw new Error('An intermediate path points outside the render folder.');
+    }
+    await fs.promises.rm(file, { recursive: true, force: true, maxRetries: 2 });
+  }
+}
+
 async function runRender(job, signal) {
   const dir = path.join(renderDir, job.id);
   const update = (status, message = '') => {
@@ -218,6 +258,7 @@ async function runRender(job, signal) {
   try {
     const clips = [];
     const overlays = [];
+    const intermediateFiles = [];
     const attempts = job.sequences.map((sequence, index) => ({
       sequence, folder: path.join(dir, `sequence-${index + 1}-${randomUUID()}`)
     }));
@@ -229,24 +270,37 @@ async function runRender(job, signal) {
         const file = await renderOverlay(job.demo, attempt.sequence, job.settings, attempt.folder, signal);
         overlays.push(file);
         job.outputs.push(file);
+        intermediateFiles.push(path.join(attempt.folder, 'overlay.ass'));
       }
     }
     if (!job.settings.overlayOnly) {
       const session = path.join(dir, `capture-${randomUUID()}`);
-      for await (const { file, depth } of renderClips(job.demo, attempts, job.settings, session, signal, progress)) {
+      intermediateFiles.push(session);
+      for await (const { file, depth, intermediates = [] } of renderClips(job.demo, attempts, job.settings, session, signal, progress)) {
         clips.push(file);
         job.outputs.push(file);
         if (depth) job.outputs.push(depth);
+        intermediateFiles.push(...intermediates);
       }
     }
     if (job.settings.concatenate && job.sequences.length > 1) {
       update('Running', 'Joining clips');
       const joined = path.join(dir, 'joined-' + randomUUID());
       await fs.promises.mkdir(joined);
-      if (clips.length) job.outputs.push(await concatenateClips(clips, joined, 'joined-video', signal));
-      if (overlays.length) job.outputs.push(await concatenateClips(overlays, joined, 'joined-input-overlay', signal));
+      for (const [files, name] of [[clips, 'joined-video'], [overlays, 'joined-input-overlay']]) {
+        if (!files.length) continue;
+        job.outputs.push(await concatenateClips(files, joined, name, signal));
+        intermediateFiles.push(path.join(joined, name + '.ffconcat'));
+      }
     }
-    update('Completed');
+    signal.throwIfAborted();
+    let cleanupMessage = '';
+    if (!job.settings.keepIntermediate && intermediateFiles.length) {
+      update('Running', 'Removing intermediate files');
+      try { await removeRenderIntermediates(dir, intermediateFiles); }
+      catch (error) { cleanupMessage = `Some intermediate files were kept. ${error.message}`; }
+    }
+    update('Completed', cleanupMessage);
   } catch (error) { update(signal.aborted ? 'Stopped' : 'Failed', error.message); }
 }
 
@@ -361,16 +415,17 @@ async function request(req, res) {
         fs.readdirSync(projectDir).filter(name => name.endsWith('.json')) : [] });
     }
     if (url.pathname === '/api/clip-presets' && ['GET', 'POST'].includes(req.method)) {
-      if (req.method === 'GET') return json(res, 200, { presets: fs.existsSync(presetsFile) ? readJson(presetsFile) : [] });
+      const saved = fs.existsSync(presetsFile) ? readJson(presetsFile) : [];
+      const presets = new Map(saved.map(([name, settings]) => [name, splitVoiceMute(settings)]));
+      if (req.method === 'GET') return json(res, 200, { presets: [...presets] });
       const { name, settings } = await bodyJson(req);
       if (typeof name !== 'string' || !name.trim() || name.length > 40) throw new Error('Enter a preset name of up to 40 characters.');
-      const presets = new Map(fs.existsSync(presetsFile) ? readJson(presetsFile) : []);
       if (settings === null) presets.delete(name);
       else {
         if (!settings || !Object.keys(settings).length || Object.keys(settings).some(key => !clipOptions.includes(key)) ||
             !validClipOptions(settings)) throw new Error('Invalid clip preset settings.');
         if (!presets.has(name) && presets.size >= 100) throw new Error('The workspace can store up to 100 clip presets.');
-        presets.set(name, settings);
+        presets.set(name, splitVoiceMute(settings));
       }
       fs.mkdirSync(projectDir, { recursive: true });
       const temp = presetsFile + '.tmp';
@@ -396,8 +451,10 @@ async function request(req, res) {
       const demo = validDemo(input.demo);
       const settings = validRenderSettings({ ...input, quality: 18 });
       if (!Number.isInteger(input.tick) || input.tick < 0 || input.tick > 2147483647) throw new Error('Invalid Cinematic start tick.');
-      const { hudMode, povSteamId, permanentDeathNotices, muteMusic, hideRadar, killfeedPlayerIds } = input;
-      const clip = { hudMode, povSteamId, permanentDeathNotices, muteMusic, hideRadar, killfeedPlayerIds };
+      const { hudMode, povSteamId, permanentDeathNotices, hideAssists, muteMusic, mutePlayerVoices, muteVoiceChat, muteGameCallouts,
+        hideRadar, killfeedPlayerIds } = input;
+      const clip = { hudMode, povSteamId, permanentDeathNotices, hideAssists, muteMusic, mutePlayerVoices, muteVoiceChat, muteGameCallouts,
+        hideRadar, killfeedPlayerIds };
       if (!validClipOptions(clip)) throw new Error('Invalid Cinematic capture options.');
       if (hudMode === 'native') {
         if (!povSteamId) throw new Error('Select a POV player before opening the editor.');
@@ -408,7 +465,7 @@ async function request(req, res) {
       const controller = new AbortController();
       const session = { status: 'Starting', message: 'Launching CS2 and HLAE.', folder, controller };
       cinematic = session;
-      cinematicSession(demo, { ...settings, ...clip, tick: input.tick },
+      cinematicSession(demo, { ...settings, ...splitVoiceMute(clip), tick: input.tick },
         folder, controller.signal, () => {
         if (session.status === 'Starting') Object.assign(session, { status: 'Running', message: 'Camera and recording controls are in CS2.' });
       }).then(() => {
@@ -460,7 +517,9 @@ async function request(req, res) {
     if (req.method === 'GET' && url.pathname === '/api/project') {
       const name = url.searchParams.get('name') || '';
       if (!/^[\w.-]+\.json$/.test(name)) throw new Error('Invalid project name');
-      return json(res, 200, JSON.parse(fs.readFileSync(path.join(projectDir, name), 'utf8')));
+      const project = readJson(path.join(projectDir, name));
+      if (Array.isArray(project.sequences)) project.sequences = project.sequences.map(splitVoiceMute);
+      return json(res, 200, project);
     }
     if (req.method === 'POST' && url.pathname === '/api/project') {
       const input = await bodyJson(req);

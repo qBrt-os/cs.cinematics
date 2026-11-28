@@ -10,6 +10,8 @@
   let seekLeft;
   let seekDeadline;
   let warmupTick;
+  let fastForwardUntil;
+  let fastForwarding = false;
   let feedStart;
   let clearNotices;
   let deathNoticeLifetime;
@@ -18,7 +20,6 @@
   let stopped;
   let recordAt;
   let closeAt;
-  let resumeAt;
   let failed;
   let nativeHudEnabled = false;
   const changedCvars = new Map();
@@ -26,9 +27,10 @@
 
   const quit = () => {
     phase = 'done';
+    if (fastForwarding) mirv.exec('demo_timescale 1');
     mirv.exec('quit');
   };
-  const seek = tick => {
+  const seek = (tick, normalSpeedOnly = false) => {
     phase = 'seeking';
     warmupTick = Math.max(1, clip.startTick - capture.warmup);
     const filter = clip.killfeedCommands.join('\n');
@@ -40,11 +42,13 @@
     }
     const continuingFeed = !filterChanged && clip.permanentDeathNotices && feedStart !== undefined;
     // Continuous playback keeps the existing HUD feed. Rewinding replays it from the first clip's warm-up.
-    const rebuildFeed = continuingFeed && tick >= clip.startTick;
-    seekTick = rebuildFeed ? Math.min(feedStart, warmupTick) : warmupTick;
-    const jumps = continuingFeed ? rebuildFeed :
-      seekTick > tick + 1 || (index > 0 ? seekTick < tick - 1 : clip.startTick < tick);
-    clearNotices = filterChanged || (feedStart !== undefined && (!continuingFeed || rebuildFeed));
+    const rebuildFrom = index === 0 ? capture.initialFeedTick :
+      continuingFeed && tick >= clip.startTick ? feedStart : undefined;
+    const rebuildFeed = rebuildFrom !== undefined;
+    seekTick = rebuildFeed ? Math.min(rebuildFrom, warmupTick) : continuingFeed ? tick : warmupTick;
+    const jumps = rebuildFeed || (!continuingFeed &&
+      (seekTick > tick + 1 || (index > 0 ? seekTick < tick - 1 : clip.startTick < tick)));
+    clearNotices = filterChanged || rebuildFeed || (feedStart !== undefined && !continuingFeed);
     if (!clip.permanentDeathNotices) feedStart = undefined;
     else if (!continuingFeed || rebuildFeed) feedStart = jumps ? seekTick : Math.max(tick, seekTick);
     if (deathNoticeLifetime !== clip.deathNoticeLifetime) {
@@ -52,8 +56,11 @@
       mirv.exec('mirv_deathmsg lifetime ' + (deathNoticeLifetime ?? 'default'));
     }
     seekLeft = jumps ? Math.min(clip.endTick - 1, seekTick + 32) : clip.endTick - 1;
-    const prerollTicks = continuingFeed ? Math.max(0, warmupTick - (jumps ? seekTick : tick)) : 0;
+    const prerollTicks = continuingFeed || rebuildFeed ? Math.max(0, warmupTick - (jumps ? seekTick : tick)) : 0;
     seekDeadline = Date.now() + 20000 + 2000 * prerollTicks / 64;
+    // At 8x, leave room for a slow frame and run the whole camera warm-up at normal speed.
+    fastForwardUntil = !normalSpeedOnly && (continuingFeed || rebuildFeed)
+      ? Math.min(warmupTick, clip.startTick - 64) - 256 : undefined;
     if (jumps) mirv.exec('demo_gototick ' + seekTick);
     if (index > 0) mirv.exec('demo_resume');
   };
@@ -69,7 +76,10 @@
     }
     run(clip.reset);
     for (const [cvar, value] of changedCvars) {
-      try { cvar.value = value; } catch {}
+      try {
+        if (cvar.name.startsWith('snd_')) mirv.exec(cvar.name + ' ' + value);
+        else cvar.value = value;
+      } catch {}
     }
     changedCvars.clear();
     run(clip.cleanup);
@@ -97,12 +107,6 @@
       }
       return;
     }
-    if (phase === 'startup-paused') {
-      if (Date.now() < resumeAt) return;
-      phase = 'armed';
-      mirv.exec('demo_resume');
-      return;
-    }
     if (!mirv.isPlayingDemo()) return;
     const tick = mirv.getDemoTick();
     if (phase === 'loading' && tick >= initialSeekTick) {
@@ -119,6 +123,16 @@
         if (tick < seekTick || tick > seekLeft) return;
         if (clearNotices) mirv.exec('mirv_deathmsg clear');
         phase = 'preroll';
+        if (fastForwardUntil !== undefined && tick < fastForwardUntil) {
+          mirv.exec('demo_timescale 8');
+          fastForwarding = true;
+        }
+      }
+      if (fastForwarding && tick >= fastForwardUntil) {
+        mirv.exec('demo_timescale 1');
+        fastForwarding = false;
+        if (tick >= clip.startTick) seek(tick, true);
+        return;
       }
       if (tick < warmupTick) return;
       phase = 'selecting';
@@ -133,14 +147,20 @@
         mirv.exec('spec_player ' + playerIndex);
         if (clip.nativeHud) mirv.exec('spec_mode 2');
         for (const command of clip.cameraCommands) {
-          const name = command.split(' ')[0];
-          if (index + 1 < capture.clips.length && /^(cl_|spec_show_xray$|snd_musicvolume$)/.test(name) &&
+          const [name, value] = command.split(' ');
+          const depthOfField = name.startsWith('r_dof_override');
+          if ((depthOfField || (index + 1 < capture.clips.length &&
+              /^(cl_|spec_show_xray$|snd_(musicvolume|voipvolume)$)/.test(name))) &&
               typeof AdvancedfxCVar !== 'undefined') {
             try {
               const cvar = new AdvancedfxCVar(AdvancedfxCVar.getIndexFromName(name));
-              changedCvars.set(cvar, cvar.value);
+              const previous = cvar.value;
+              if (depthOfField) cvar.value = typeof previous === 'boolean' ? value !== '0' : Number(value);
+              if (index + 1 < capture.clips.length) changedCvars.set(cvar, previous);
+              if (depthOfField) continue;
             } catch {}
           }
+          if (depthOfField) mirv.warning('Cinematics: could not set ' + name + ' through HLAE.\n');
           mirv.exec(command);
         }
         run(capture.hidePlaybackHud);
@@ -161,14 +181,7 @@
       run(capture.hidePlaybackHud);
       phase = 'settled';
     }
-    if (phase === 'settled' && tick >= clip.startTick - 4 && tick < clip.startTick) {
-      // Let the game settle before resuming into the clip. The pause is outside the recording.
-      phase = 'startup-paused';
-      resumeAt = Date.now() + 2000;
-      mirv.exec('demo_pause');
-      return;
-    }
-    const readyToRecord = phase === 'ready' || phase === 'settled' || phase === 'armed';
+    const readyToRecord = phase === 'ready' || phase === 'settled';
     if ((phase === 'selecting' || readyToRecord) && tick >= clip.endTick) {
       mirv.warning('Cinematics: clip ended before capture was ready.\n');
       quit();

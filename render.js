@@ -49,6 +49,9 @@ const hidePlaybackHud = [
   'mirv_panorama panelStyle panelClassName=CSGOHudDemoPlayback opacity=0',
 ];
 
+const radioMuted = sequence => Boolean(sequence.muteGameCallouts ?? sequence.mutePlayerVoices);
+const roundRadioEvents = ['CTWin', 'TWin', 'RoundDraw'].map(result => `Announcer.${result}.CS2_Classic`);
+
 function hudCommands(sequence) {
   const commands = [];
   const mode = sequence.hudMode ?? (sequence.deathNoticesOnly === true ? 'notices' :
@@ -62,6 +65,14 @@ function hudCommands(sequence) {
     'cl_teamcounter_playercount_instead_of_avatars 1',
   );
   if (sequence.muteMusic) commands.push('snd_musicvolume 0');
+  if (sequence.muteVoiceChat ?? sequence.mutePlayerVoices) commands.push('snd_voipvolume 0');
+  if (radioMuted(sequence)) {
+    // The voice mixer reads group volume. VO also matches voip, whose default gain is 1.
+    commands.push('mirv_cvar_unhide_all', 'snd_setmixer VO vol 0', 'snd_setmixer voip vol 1');
+    commands.push('mirv_cvar_unlock_sv_cheats',
+      ...roundRadioEvents.map(event => `snd_remove_soundevent ${event}`));
+    if (mode === 'native') commands.push('mirv_pov_radio_audio 0');
+  }
   return commands;
 }
 
@@ -71,16 +82,36 @@ function radarCommands({ hudMode, hideRadar }) {
   return [`cl_drawhud_force_radar ${hideRadar ? -1 : 0}`, `${radarPanel} opacity=${hideRadar ? 0 : 1}`];
 }
 
-function killfeedCommands(playerIds = []) {
-  if (!playerIds.length) return [];
-  return ['mirv_deathmsg filter add block=1', ...[...new Set(playerIds)].sort().flatMap(id => [
-    `mirv_deathmsg filter add attackerMatch=x${id} block=0`,
-    `mirv_deathmsg filter add victimMatch=x${id} block=0`,
-  ])];
+function killfeedCommands(playerIds = [], hideAssists = false) {
+  const commands = [];
+  if (playerIds.length) {
+    commands.push('mirv_deathmsg filter add block=1');
+    for (const id of [...new Set(playerIds)].sort()) {
+      commands.push(`mirv_deathmsg filter add attackerMatch=x${id} block=0`,
+        `mirv_deathmsg filter add victimMatch=x${id} block=0`);
+    }
+  }
+  if (hideAssists) commands.push('mirv_deathmsg filter add assisterId=-1 assistedflash=0');
+  return commands;
 }
 
 function deathNoticeLifetime(sequence) {
-  return sequence.permanentDeathNotices ? 86400 : sequence.deathNoticeSeconds;
+  // Keep a finite HUD lifetime long enough to cover any supported demo.
+  return sequence.permanentDeathNotices ? 1e9 : sequence.deathNoticeSeconds;
+}
+
+const depthOfFieldPresets = new Map([
+  ['off', null], ['soft', [480, 2400]], ['universal', [260, 1400]], ['strong', [140, 750]],
+]);
+function depthOfFieldCommands(preset) {
+  const distances = depthOfFieldPresets.get(preset);
+  if (distances === undefined) return [];
+  if (!distances) return ['r_dof_override 0'];
+  return [
+    'r_dof_override_near_blurry -100', 'r_dof_override_near_crisp 0',
+    `r_dof_override_far_crisp ${distances[0]}`, `r_dof_override_far_blurry ${distances[1]}`,
+    'r_dof_override 1',
+  ];
 }
 
 function gamePath(file) {
@@ -205,7 +236,7 @@ async function cinematicSession(demo, settings, folder, signal, onRunning) {
   const commands = [
     'cl_trueview_show_status 0',
     ...(settings.permanentDeathNotices ? [`mirv_deathmsg lifetime ${deathNoticeLifetime(settings)}`] : []),
-    ...killfeedCommands(settings.killfeedPlayerIds),
+    ...killfeedCommands(settings.killfeedPlayerIds, settings.hideAssists),
     'mirv_streams add normal cinematic',
     'mirv_streams edit cinematic settings afxFfmpegYuv420p',
     `mirv_streams record fps ${settings.fps}`,
@@ -319,6 +350,30 @@ function captureCommands(demo, raw, rawVideo, sequence, settings) {
   return commands;
 }
 
+function captureSessions(attempts, warmup) {
+  const sessions = [];
+  let first = 0;
+  let initialFeedTick;
+  let feedTick;
+  let previousFilter;
+  for (const [index, { sequence }] of attempts.entries()) {
+    const filter = sequence.permanentDeathNotices
+      ? killfeedCommands(sequence.killfeedPlayerIds, sequence.hideAssists).join('\n') : undefined;
+    const carryFeed = filter !== undefined && filter === previousFilter;
+    // Removed sound events only return in a fresh CS2 session.
+    if (index > 0 && radioMuted(attempts[index - 1].sequence) && !radioMuted(sequence)) {
+      sessions.push({ first, end: index, initialFeedTick });
+      first = index;
+      initialFeedTick = carryFeed ? feedTick : undefined;
+    }
+    const warmupTick = Math.max(1, sequence.startTick - warmup);
+    feedTick = filter === undefined ? undefined : carryFeed ? Math.min(feedTick, warmupTick) : warmupTick;
+    previousFilter = filter;
+  }
+  if (attempts.length) sessions.push({ first, end: attempts.length, initialFeedTick });
+  return sessions;
+}
+
 async function* renderClips(demo, attempts, settings, folder, signal, progress) {
   if (!attempts.length) return;
   const frames = settings.output === 'frames';
@@ -339,6 +394,18 @@ async function* renderClips(demo, attempts, settings, folder, signal, progress) 
     }
   }
   if (!frames) await configureHlaeFfmpeg(launcher);
+  const sessions = captureSessions(attempts, settings.warmup ?? 192);
+  for (const { first, end, initialFeedTick } of sessions) {
+    const sessionFolder = sessions.length === 1 ? folder : path.join(folder, `session-${first + 1}`);
+    for await (const result of renderClipSession(demo, attempts.slice(first, end), settings, sessionFolder, signal,
+      (index, message) => progress(first + index, message), launcher, initialFeedTick)) {
+      yield { ...result, index: first + result.index };
+    }
+  }
+}
+
+async function* renderClipSession(demo, attempts, settings, folder, signal, progress, launcher, initialFeedTick) {
+  const frames = settings.output === 'frames';
   const script = path.join(folder, 'capture.js');
   const profile = path.join(folder, 'cs2-profile');
   await fs.mkdir(profile, { recursive: true });
@@ -346,7 +413,7 @@ async function* renderClips(demo, attempts, settings, folder, signal, progress) 
   const warmup = settings.warmup ?? 192;
   let totalDuration = 0;
   let bytesNeeded = 0;
-  let feedStart;
+  let feedStart = initialFeedTick;
   let previousEnd;
   for (const attempt of attempts) {
     signal.throwIfAborted();
@@ -376,10 +443,10 @@ async function* renderClips(demo, attempts, settings, folder, signal, progress) 
     const disk = await fs.statfs(folder);
     if (disk.bavail * disk.bsize < bytesNeeded) throw new Error('Insufficient disk space for the requested image layers.');
   }
-  const capture = { warmup, hidePlaybackHud,
+  const capture = { warmup, hidePlaybackHud, initialFeedTick,
     commands: [hidePlaybackHud[0], hidePlaybackHud[1], `playdemo "${gamePath(demo)}"`],
     clips: captures.map(({ sequence, raw, rawVideo }) => {
-      const cameraCommands = hudCommands(sequence);
+      const cameraCommands = [...hudCommands(sequence), ...depthOfFieldCommands(sequence.depthOfField)];
       if (sequence.xray !== undefined) cameraCommands.push(`spec_show_xray ${Number(sequence.xray)}`);
       if (sequence.fov !== undefined) cameraCommands.push(`mirv_fov ${sequence.fov}`);
       if (sequence.hideFlash !== undefined) cameraCommands.push(`mirv_noflash ${Number(sequence.hideFlash)}`);
@@ -405,7 +472,7 @@ async function* renderClips(demo, attempts, settings, folder, signal, progress) 
       return { startTick: sequence.startTick, endTick: sequence.endTick, steamId: sequence.povSteamId,
         nativeHud: sequence.hudMode === 'native', permanentDeathNotices: sequence.permanentDeathNotices,
         deathNoticeLifetime: deathNoticeLifetime(sequence), radarCommands: radarCommands(sequence),
-        killfeedCommands: killfeedCommands(sequence.killfeedPlayerIds),
+        killfeedCommands: killfeedCommands(sequence.killfeedPlayerIds, sequence.hideAssists),
         commands, cameraCommands, reset, cleanup };
     }) };
   await fs.writeFile(script, `const capture = ${JSON.stringify(capture)};\n` +
@@ -486,7 +553,10 @@ async function finalizeCapturedClip({ sequence, folder, raw, rawVideo, duration 
   const target = path.join(folder, `tick-${sequence.startTick}-to-${sequence.endTick}.mp4`);
   progress('Finalizing MP4 and game audio');
   const file = await finalizeClip(rawVideo, audioFile, target, { ...settings, audio: audioEnabled }, signal);
-  return { file, depth };
+  const intermediates = [rawVideo];
+  if (!depth) intermediates.push(raw);
+  else if (audioFile) intermediates.push(audioFile);
+  return { file, depth, intermediates };
 }
 
 async function finalizeClip(rawVideo, audioFile, target, settings, signal) {
@@ -590,4 +660,4 @@ async function concatenateClips(files, folder, name, signal) {
   return target;
 }
 
-module.exports = { renderClip, renderClips, finalizeClip, renderOverlay, probe, captureCommands, configureHlaeFfmpeg, cinematicSession, concatenateClips, hudCommands, radarCommands, killfeedCommands, nativeHudStatus, videoCodecs };
+module.exports = { renderClip, renderClips, finalizeClip, renderOverlay, probe, captureCommands, captureSessions, configureHlaeFfmpeg, cinematicSession, concatenateClips, hudCommands, radarCommands, killfeedCommands, deathNoticeLifetime, depthOfFieldCommands, depthOfFieldPresets, nativeHudStatus, videoCodecs };
