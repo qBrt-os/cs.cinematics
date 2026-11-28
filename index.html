@@ -213,7 +213,8 @@
           <label>Height<input id="cinematicHeight" type="number" min="360" max="4320" step="2" value="1080"></label>
           <label>Frame rate<input id="cinematicFps" type="number" min="24" max="240" value="60"></label>
           <label>Start tick<input id="cinematicTick" type="number" min="0" max="2147483647" step="1" value="0"></label>
-          <label>HUD<select id="cinematicHud"><option value="demo">Demo HUD</option><option value="native" disabled>Native player HUD</option><option value="player">Player-style demo HUD</option><option value="notices">Death notices only</option></select></label>
+          <label>HUD<select id="cinematicHud" aria-describedby="cinematicNativeHudStatus"><option value="demo">Demo HUD</option><option value="native" disabled>Native player HUD</option><option value="player">Player-style demo HUD</option><option value="notices">Death notices only</option></select></label>
+          <small id="cinematicNativeHudStatus" class="stretch" hidden></small>
           <label id="cinematicPovField" hidden>POV player<select id="cinematicPov"></select></label>
           <label class="check" id="cinematicRadarField" hidden><input id="cinematicHideRadar" type="checkbox"> Hide radar</label>
           <label class="check"><input id="cinematicPermanentDeathNotices" type="checkbox"> Permanent death notices</label>
@@ -771,6 +772,12 @@ function sequenceOptions(sequence, bulk = false) {
       };
       label.append(input);
       panel.append(label);
+      if (key === 'hudMode' && !nativeHud.available) {
+        const hint = document.createElement('small');
+        hint.className = 'stretch';
+        hint.textContent = nativeHud.reason;
+        panel.append(hint);
+      }
     }
     nav.append(button);
     options.append(panel);
@@ -1128,6 +1135,8 @@ api('/api/demos').then(({ demos, nativeHud: capability }) => {
   const nativeOption = $('cinematicHud').querySelector('[value="native"]');
   nativeOption.disabled = !nativeHud.available;
   nativeOption.title = nativeHud.reason || '';
+  $('cinematicNativeHudStatus').textContent = nativeHud.reason || '';
+  $('cinematicNativeHudStatus').hidden = nativeHud.available;
   demos.forEach(file => { option($('demoList'), file, fileName(file)); replayFiles.add(file); });
   renderLibrary();
 })

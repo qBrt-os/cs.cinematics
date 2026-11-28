@@ -2,17 +2,38 @@
 
 A local CS2 replay workspace with demo analysis, POV sequence planning, a render queue, and separate input overlay exports. It runs without an account or a render entitlement.
 
-## Run
+## Quick start on Windows
 
-Double-click **Start Cinematics.cmd** to open the app in your browser. Keep its window open while using Cinematics.
+1. Install Node.js 24 or newer. [Node.js downloads](https://nodejs.org/en/download)
+2. Open PowerShell in the project folder and run `npm.cmd install`.
+3. Double-click **Start Cinematics.cmd** to open the app, or run `npm.cmd start` and open the address printed in the terminal. Keep the launcher or terminal open while using Cinematics. The server listens on `127.0.0.1`.
 
-For a fresh setup, install Node.js 24 or newer and run `npm.cmd install` in this folder. To start from a terminal, run:
+You can import a local `.dem` file and plan clips after these steps. An installed copy of CS2 supplies the replay library and map overviews. For video, overlays, or the Cinematic editor, install the tools below. Presets and imported replays live under `projects/`, and exports go to `renders/`.
+
+## Capture tools
+
+Create `.tools` in the project folder and install the tools you need. Git ignores this folder, so each new checkout needs its own copy.
+
+- **FFmpeg** is required for MP4 capture, overlays, and the Cinematic editor. Extract a Windows build so that `ffmpeg.exe` and `ffprobe.exe` are both in `.tools/ffmpeg/bin/`. You can also set `CINEMATICS_FFMPEG` to the full path of an existing `ffmpeg.exe`. [FFmpeg Windows builds](https://www.ffmpeg.org/download.html#build-windows)
+- **HLAE** is required for CS2 capture and the Cinematic editor. Extract `hlae_2_193_2.zip` so that `.tools/hlae-2.193.2/HLAE.exe` and `.tools/hlae-2.193.2/x64/AfxHookSource2.dll` are in place. Cinematics configures FFmpeg for this portable install. To use a different HLAE for standard HUD modes, set `CINEMATICS_HLAE` to its executable and configure FFmpeg in that installation. [HLAE 2.193.2 release](https://github.com/advancedfx/advancedfx/releases/tag/v2.193.2)
+- **CS2** is required for game capture. Cinematics looks under the default Steam install. If CS2 is in another Steam library, set `CINEMATICS_CS2` to the full path of `game/bin/win64/cs2.exe` within that library.
+
+Set any path overrides in PowerShell before starting the app from the same window. For example, if CS2 is in a Steam library on `D:`:
 
 ```powershell
+$env:CINEMATICS_CS2 = 'D:\SteamLibrary\steamapps\common\Counter-Strike Global Offensive\game\bin\win64\cs2.exe'
 npm.cmd start
 ```
 
-Open the `http://127.0.0.1:...` address printed in the terminal. The server binds only to the local computer.
+### Native player HUD setup
+
+1. Copy `.tools/hlae-2.193.2` to `.tools/hlae-pov-2.193.2`. The copy should contain `HLAE.exe` at its root.
+2. Extract `AfxHookSource2-078ab89d96a1-windows-x64.zip` into `.tools/hlae-pov-2.193.2/x64/`, replacing `AfxHookSource2.dll`. Keep the bundled notices. [WangChuDi prerelease 111](https://github.com/WangChuDi/advancedfx/releases/tag/prerelease-111-078ab89d96a106fbd8ace449b1b77b4aa06009b1)
+3. Run `node -p "require('./render').nativeHudStatus()"` from the project folder. If it prints `{ available: true }`, restart Cinematics and select **Native player HUD** in **Clip settings → Interface → HUD** or **Cinematic → HUD**. In Cinematic, also choose a POV player.
+
+Native player HUD requires **CS2 Steam build `26879581`** and the exact DLL from prerelease 111. A CS2 update can make this option unavailable. Cinematics shows the reason beside the HUD control. If the installed build differs, choose **Player-style demo HUD** with a version of HLAE compatible with your game build.
+
+## Plan clips
 
 Choose a Steam replay from the demo library, enter a local `.dem` path, or browse for a file. Browsed files are copied into the workspace's replay library. In **Players**, select a player and a kill, death, or utility moment to inspect the radar. The radar and demo thumbnails use the installed CS2 map archives. Demos without a supported overview show relative player positions.
 
@@ -32,9 +53,7 @@ In **Clip settings → Interface**, choose **Native player HUD** to use the Wang
 
 Enable **Permanent death notices** under **Interface** to carry the kill feed across consecutive enabled clips with the same player filter. The replay plays through gaps to preserve the feed, so clips spaced far apart take longer. Under **Kill feed players**, select the players whose kills and deaths you want in the feed. **Show all players** restores the full feed. In **Recording**, **Mute game music** silences music while keeping effects and voices. Cinematic has the same options and a POV player selector for the native HUD. [HLAE death notice controls](https://github.com/advancedfx/advancedfx/wiki/Source2:mirv_deathmsg)
 
-The native mode uses the verified WangChuDi prerelease 111 hook for Steam build `26879581`, installed in `.tools/hlae-pov-2.193.2`. To restore that portable setup, copy the stock `.tools/hlae-2.193.2` installation to that folder and extract the release's Windows x64 ZIP into its `x64` subfolder. Keep the included notices. The app checks the game build and hook SHA-256 before running native capture. [WangChuDi prerelease 111](https://github.com/WangChuDi/advancedfx/releases/tag/prerelease-111-078ab89d96a106fbd8ace449b1b77b4aa06009b1)
-
-The app uses the portable HLAE build in `.tools/` when present and configures its FFmpeg path. Set `CINEMATICS_HLAE`, `CINEMATICS_CS2`, or `CINEMATICS_FFMPEG` to select a different installed executable. Configure the FFmpeg path in HLAE when using an external HLAE install. Put FFprobe next to FFmpeg and `x64/AfxHookSource2.dll` relative to HLAE. Failed MP4 attempts show which stage failed and keep FFmpeg's report under the attempt folder when it starts.
+Failed MP4 attempts show which stage failed and keep FFmpeg's report under the attempt folder when it starts.
 
 ## Verification and limits
 

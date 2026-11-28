@@ -6,8 +6,10 @@ const { spawn } = require('node:child_process');
 const { setTimeout: wait } = require('node:timers/promises');
 const { parseTicks } = require('@laihoe/demoparser2');
 
-const programs = path.join(process.env.LOCALAPPDATA || '', 'Programs', 'cs.chrono');
-const ffmpeg = process.env.CINEMATICS_FFMPEG || path.join(programs, 'ffmpeg', 'bin', 'ffmpeg.exe');
+const portableFfmpeg = path.join(__dirname, '.tools', 'ffmpeg', 'bin', 'ffmpeg.exe');
+const legacyFfmpeg = path.join(process.env.LOCALAPPDATA || '', 'Programs', 'cs.chrono', 'ffmpeg', 'bin', 'ffmpeg.exe');
+const ffmpeg = process.env.CINEMATICS_FFMPEG ||
+  (!existsSync(portableFfmpeg) && existsSync(legacyFfmpeg) ? legacyFfmpeg : portableFfmpeg);
 const localHlae = path.join(__dirname, '.tools', 'hlae-2.193.2', 'HLAE.exe');
 const povHlae = path.join(__dirname, '.tools', 'hlae-pov-2.193.2', 'HLAE.exe');
 const hlae = process.env.CINEMATICS_HLAE || localHlae;
@@ -20,17 +22,16 @@ const povHookHash = '6d3b9c5fb9a7a72b0a39e452993126adcfb15cf58326a0783157536d18c
 
 function nativeHudStatus(launcher = povHlae, game = cs2) {
   const unavailable = reason => ({ available: false, reason });
-  if (!existsSync(launcher)) return unavailable('The portable WangChuDi HLAE build is missing.');
+  if (!existsSync(launcher)) return unavailable('Native player HUD needs .tools/hlae-pov-2.193.2/HLAE.exe. See Native player HUD setup in README.md.');
   const manifest = path.resolve(path.dirname(game), '../../../../../appmanifest_730.acf');
   let gameBuild;
   try { gameBuild = readFileSync(manifest, 'utf8').match(/"buildid"\s+"(\d+)"/)?.[1]; } catch {}
-  if (gameBuild !== povBuild) {
-    return unavailable(`This native HUD build requires CS2 Steam build ${povBuild}. Installed build ${gameBuild || 'unknown'}.`);
-  }
+  if (!gameBuild) return unavailable('The CS2 Steam build could not be read. Set CINEMATICS_CS2 to cs2.exe in your Steam library.');
+  if (gameBuild !== povBuild) return unavailable(`Native player HUD requires CS2 Steam build ${povBuild}. Installed build ${gameBuild}.`);
   try {
     const sha = createHash('sha256').update(readFileSync(source2Hook(launcher))).digest('hex');
-    if (sha !== povHookHash) return unavailable('The native HUD hook does not match the verified WangChuDi release.');
-  } catch { return unavailable('The WangChuDi Source 2 hook is missing.'); }
+    if (sha !== povHookHash) return unavailable('Install the WangChuDi prerelease 111 Windows x64 ZIP over the POV copy of HLAE.');
+  } catch { return unavailable('Extract the WangChuDi ZIP into .tools/hlae-pov-2.193.2/x64 to install AfxHookSource2.dll.'); }
   return { available: true };
 }
 
