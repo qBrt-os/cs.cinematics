@@ -2,15 +2,21 @@
 
 A local CS2 replay workspace with demo analysis, POV sequence planning, a render queue, and separate input overlay exports. It runs without an account or a render entitlement.
 
-## Quick start on Windows
+## Quick start on Windows x64
 
 1. Install Node.js 24 or newer. [Node.js downloads](https://nodejs.org/en/download)
-2. Open PowerShell in the project folder and run `npm.cmd install`.
-3. Double-click **Start Cinematics.cmd** to open the app, or run `npm.cmd start` and open the address printed in the terminal. Keep the launcher or terminal open while using Cinematics. The server listens on `127.0.0.1`.
+2. Double-click [Setup Cinematics.cmd](./Setup%20Cinematics.cmd) in the project folder. Wait for **Setup complete**.
+3. Double-click [Start Cinematics.cmd](./Start%20Cinematics.cmd). Keep the launcher open while using Cinematics. If you start it with `npm.cmd start`, open the `127.0.0.1` address printed in the terminal.
 
-You can import a local `.dem` file and plan clips after these steps. An installed copy of CS2 supplies the replay library and map overviews. For video, overlays, or the Cinematic editor, install the tools below. Presets and imported replays live under `projects/`, and exports go to `renders/`.
+Setup downloads and verifies FFmpeg, HLAE, and the Native player HUD hook, installs the Node.js dependencies, and reports whether Native player HUD is available. Rerun setup if a download fails. It reuses complete installations and backs up any tool folder it replaces.
 
-## Capture tools
+For demo analysis and clip planning only, run `npm.cmd install` in the project folder in place of step 2. An installed copy of CS2 supplies the Steam replay library and map overviews, and is required for game capture. Presets and imported replays are saved under `projects/`, and exports go to `renders/`.
+
+### If Native player HUD is unavailable
+
+Setup and the in-app HUD controls show the reason. This mode requires **CS2 Steam build `26879581`** and the exact DLL from WangChuDi prerelease 111. If the installed build differs, choose **Player-style demo HUD** with a version of HLAE compatible with your game build. If Cinematics cannot find your CS2 build, set `CINEMATICS_CS2` as described below.
+
+## Manual capture tool setup
 
 Create `.tools` in the project folder and install the tools you need. Git ignores this folder, so each new checkout needs its own copy.
 
@@ -30,8 +36,6 @@ npm.cmd start
 1. Copy `.tools/hlae-2.193.2` to `.tools/hlae-pov-2.193.2`. The copy should contain `HLAE.exe` at its root.
 2. Extract `AfxHookSource2-078ab89d96a1-windows-x64.zip` into `.tools/hlae-pov-2.193.2/x64/`, replacing `AfxHookSource2.dll`. Keep the bundled notices. [WangChuDi prerelease 111](https://github.com/WangChuDi/advancedfx/releases/tag/prerelease-111-078ab89d96a106fbd8ace449b1b77b4aa06009b1)
 3. Run `node -p "require('./render').nativeHudStatus()"` from the project folder. If it prints `{ available: true }`, restart Cinematics and select **Native player HUD** in **Clip settings → Interface → HUD** or **Cinematic → HUD**. In Cinematic, also choose a POV player.
-
-Native player HUD requires **CS2 Steam build `26879581`** and the exact DLL from prerelease 111. A CS2 update can make this option unavailable. Cinematics shows the reason beside the HUD control. If the installed build differs, choose **Player-style demo HUD** with a version of HLAE compatible with your game build.
 
 ## Plan clips
 
@@ -55,8 +59,8 @@ Enable **Permanent death notices** under **Interface** to carry the kill feed ac
 
 Failed MP4 attempts show which stage failed and keep FFmpeg's report under the attempt folder when it starts.
 
-## Verification and limits
+## Development
 
-The browser workflow was checked with an installed Mirage replay, and Cinematic launched and closed an idle CS2 session. A prior completed Cinematics job contains 656 video frames at 1920 × 1080 and 60 FPS, plus game audio. Joining two copies yielded 1,312 frames with AAC audio. The new EXR layer and interactive camera controls still need a completed live recording. TrueView, cosmetics, workshop map substitution, downloads, and some advanced visual settings remain open.
+Run `npm.cmd test` to check clip planning, render commands, and capture-script behavior. A live recording is still needed to verify the EXR depth layer and interactive camera controls. TrueView, cosmetics, workshop map substitution, demo downloads, and some advanced visual settings remain open.
 
-`npm.cmd test` runs the planner checks. Demo parsing uses the MIT-licensed [demoparser2](https://github.com/LaihoE/demoparser) package. The capture script uses [AdvancedFX's Source 2 scripting and recording interfaces](https://github.com/advancedfx/advancedfx/wiki/Source2:Commands).
+Demo parsing uses the MIT-licensed [demoparser2](https://github.com/LaihoE/demoparser) package. The capture script uses [AdvancedFX's Source 2 scripting and recording interfaces](https://github.com/advancedfx/advancedfx/wiki/Source2:Commands).

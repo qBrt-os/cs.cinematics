@@ -8,7 +8,7 @@ if errorlevel 1 (
   exit /b 1
 )
 if not exist "node_modules\@laihoe\demoparser2\package.json" (
-  echo Run npm.cmd install in this folder to install the demo parser.
+  echo Run Setup Cinematics.cmd first, or run npm.cmd install for demo analysis only.
   pause
   exit /b 1
 )
