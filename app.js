@@ -5,7 +5,7 @@ const { execFile } = require('node:child_process');
 const { pipeline } = require('node:stream/promises');
 const { randomUUID } = require('node:crypto');
 const { parseEvent } = require('@laihoe/demoparser2');
-const { renderClips, renderOverlay, cinematicSession, concatenateClips, nativeHudStatus } = require('./render');
+const { renderClips, renderOverlay, cinematicSession, concatenateClips, nativeHudStatus, videoCodecs } = require('./render');
 const { analyzeDemo, planClips, positionsAt, actionGapTicks } = require('./demo');
 const { createMapReader } = require('./maps');
 
@@ -138,12 +138,12 @@ function importReference(id) {
   const audioCodec = config.ffmpegSettings?.audioCodec;
   return { ...project, settings: { width: config.width, height: config.height, fps: config.framerate,
     quality: config.ffmpegSettings?.constantRateFactor, audio: config.sequences?.some(s => s.recordAudio) ?? true,
-    warmup: config.renderWarmupTicks, encoder: encoder === 'h264_amf' ? encoder : 'libx264',
+    warmup: config.renderWarmupTicks, encoder: videoCodecs.has(encoder) ? encoder : 'libx264',
     audioCodec: audioCodec === 'libmp3lame' ? audioCodec : 'aac', overlay: config.inputOverlay?.enabled === true,
     overlayColor: config.inputOverlay?.accentColor || '#ff0000', overlayExtra: config.inputOverlay?.extraKeyMode || 'dynamic',
     overlayKeys: (config.inputOverlay?.extraKeys || []).filter(key => ['shift', 'ctrl', 'space'].includes(key)),
     concatenate: config.concatenateSequences === true },
-  unsupported: [encoder && !['libx264', 'h264_amf'].includes(encoder) && `Encoder ${encoder}`,
+  unsupported: [encoder && !videoCodecs.has(encoder) && `Encoder ${encoder}`,
     audioCodec && !['aac', 'libmp3lame'].includes(audioCodec) && `Audio codec ${audioCodec}`,
     config.trueView && 'TrueView', config.hudLikePov && !nativeHud && 'Native player HUD', config.workshopMap && 'Workshop map',
     ...original.flatMap(s => {
@@ -161,7 +161,7 @@ function validRenderSettings(settings) {
   if (![width, height, fps, quality, warmup].every(Number.isInteger) || width % 2 || height % 2 ||
       width < 640 || width > 7680 || height < 360 || height > 4320 || fps < 24 || fps > 240 ||
       quality < 0 || quality > 51 || warmup < 0 || warmup > 8192 ||
-      !['libx264', 'h264_amf'].includes(encoder) || !['aac', 'libmp3lame'].includes(audioCodec) ||
+      !videoCodecs.has(encoder) || !['aac', 'libmp3lame'].includes(audioCodec) ||
       !['video', 'frames'].includes(output) ||
       !/^#[0-9a-f]{6}$/i.test(overlayColor) || !['dynamic', 'always'].includes(overlayExtra) ||
       !Array.isArray(overlayKeys) || overlayKeys.some(key => !['shift', 'ctrl', 'space'].includes(key)) ||

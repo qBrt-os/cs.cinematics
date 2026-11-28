@@ -17,6 +17,7 @@ const cs2 = process.env.CINEMATICS_CS2 || path.join(process.env['PROGRAMFILES(X8
   'Steam', 'steamapps', 'common', 'Counter-Strike Global Offensive', 'game', 'bin', 'win64', 'cs2.exe');
 const source2Hook = launcher => path.join(path.dirname(launcher), 'x64', 'AfxHookSource2.dll');
 const ffprobe = path.join(path.dirname(ffmpeg), 'ffprobe.exe');
+const videoCodecs = new Map([['libx264', 'h264'], ['h264_amf', 'h264'], ['av1_amf', 'av1']]);
 const povBuild = '26879581';
 const povHookHash = '6d3b9c5fb9a7a72b0a39e452993126adcfb15cf58326a0783157536d18cbfccb';
 
@@ -212,7 +213,7 @@ async function cinematicSession(demo, settings, folder, signal, onRunning) {
     `mirv_streams record name "${gamePath(takes)}"`,
     'bind F5 "mirv_campath add"',
     'bind F6 "mirv_input end; mirv_campath enabled 1"',
-    'bind F7 "demo_ui_mode 0; cl_trueview_show_status 0; mirv_streams record start"',
+    'bind F7 "demo_ui_mode 0; cl_trueview_show_status 0; mirv_streams record start; demo_resume"',
     'bind F8 "mirv_streams record end"',
     'bind F9 "mirv_campath enabled 0; mirv_input camera"',
     `playdemo "${gamePath(demo)}"`,
@@ -269,12 +270,20 @@ async function cinematicSession(demo, settings, folder, signal, onRunning) {
   }, takes);
 }
 
+function videoEncoderArgs(encoder, quality) {
+  const codec = ['-c:v', encoder];
+  if (encoder === 'libx264') return [...codec, '-preset', 'ultrafast', '-crf', String(quality)];
+  if (encoder === 'h264_amf') return [...codec, '-usage', 'transcoding', '-rc', 'cqp',
+    '-qp_i', String(quality), '-qp_p', String(quality), '-qp_b', String(quality)];
+  // On the tested AMF driver, zero behaves like an automatic setting. Use one for maximum quality.
+  const qp = String(Math.max(1, quality));
+  return [...codec, '-usage', 'transcoding', '-quality', 'quality', '-rc', 'cqp', '-qp_i', qp, '-qp_p', qp];
+}
+
 function captureCommands(demo, raw, rawVideo, sequence, settings) {
   const { fps, quality, encoder = 'libx264', audio } = settings;
   const rate = Math.max(sequence.frameSampling || 0, fps);
-  const videoOptions = encoder === 'h264_amf' ?
-    `-c:v h264_amf -usage transcoding -rc cqp -qp_i ${quality} -qp_p ${quality} -qp_b ${quality}` :
-    `-c:v libx264 -preset ultrafast -crf ${quality}`;
+  const videoOptions = videoEncoderArgs(encoder, quality).join(' ');
   const options = `{QUOTE}{FFMPEG_PATH}{QUOTE} -hide_banner -report -n -f rawvideo -pixel_format {PIXEL_FORMAT} -framerate {FRAMERATE} -video_size {WIDTH}x{HEIGHT} -i pipe:0 ${videoOptions} -pix_fmt yuv420p {QUOTE}${gamePath(rawVideo)}{QUOTE}`;
   const preset = settings.output === 'frames' ? 'afxClassic' : 'cinematics';
   const commands = [
@@ -316,6 +325,18 @@ async function* renderClips(demo, attempts, settings, folder, signal, progress) 
   const launcher = captureLauncher(attempts.some(({ sequence }) => sequence.hudMode === 'native'));
   for (const file of [cs2, launcher, source2Hook(launcher), ...(frames ? [] : [ffmpeg, ffprobe])]) {
     if (!(await fs.stat(file).catch(() => null))?.isFile()) throw new Error(`Missing capture tool: ${file}`);
+  }
+  if (!frames && settings.encoder === 'av1_amf') {
+    progress(0, 'Checking AMD AV1 encoder');
+    try {
+      await run(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-nostdin', '-f', 'lavfi', '-i',
+        `testsrc2=size=${settings.width}x${settings.height}:rate=${settings.fps}`, '-frames:v', '1',
+        ...videoEncoderArgs(settings.encoder, settings.quality), '-pix_fmt', 'yuv420p', '-f', 'null', '-'],
+        { signal, timeout: 15000 });
+    } catch (error) {
+      signal.throwIfAborted();
+      throw new Error(`AMD AV1 could not initialize. Check your AMD driver and FFmpeg build, or use an H.264 encoder. ${error.message}`);
+    }
   }
   if (!frames) await configureHlaeFfmpeg(launcher);
   const script = path.join(folder, 'capture.js');
@@ -480,7 +501,8 @@ async function finalizeClip(rawVideo, audioFile, target, settings, signal) {
     '-movflags', '+faststart', temp], { signal, timeout: 120000 });
   const final = await probe(temp, signal);
   const stream = final.streams.find(item => item.codec_type === 'video');
-  if (stream?.codec_name !== 'h264' || stream.width !== settings.width || stream.height !== settings.height ||
+  if (!stream || stream.codec_name !== videoCodecs.get(settings.encoder ?? 'libx264') ||
+      stream.width !== settings.width || stream.height !== settings.height ||
       stream.avg_frame_rate !== `${settings.fps}/1` ||
       (settings.audio && !final.streams.some(item => item.codec_type === 'audio'))) {
     throw new Error('Encoded file does not match the requested capture settings. Raw capture was kept.');
@@ -568,4 +590,4 @@ async function concatenateClips(files, folder, name, signal) {
   return target;
 }
 
-module.exports = { renderClip, renderClips, finalizeClip, renderOverlay, probe, captureCommands, configureHlaeFfmpeg, cinematicSession, concatenateClips, hudCommands, radarCommands, killfeedCommands, nativeHudStatus };
+module.exports = { renderClip, renderClips, finalizeClip, renderOverlay, probe, captureCommands, configureHlaeFfmpeg, cinematicSession, concatenateClips, hudCommands, radarCommands, killfeedCommands, nativeHudStatus, videoCodecs };

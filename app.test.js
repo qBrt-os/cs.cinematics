@@ -40,6 +40,10 @@ test('uses the configured FFmpeg path and keeps sampling distinct from output FP
   assert(video.includes('mirv_streams record fps 900'));
   assert(video.includes('mirv_streams settings edit cinemasampling fps 60'));
   assert(video.includes('mirv_streams record startMovieWav 0'));
+  const av1 = captureCommands(...args, { ...settings, encoder: 'av1_amf', quality: 14 });
+  assert(av1.some(command => command.includes('-c:v av1_amf -usage transcoding -quality quality -rc cqp -qp_i 14 -qp_p 14')));
+  const highest = captureCommands(...args, { ...settings, encoder: 'av1_amf', quality: 0 });
+  assert(highest.some(command => command.includes('-rc cqp -qp_i 1 -qp_p 1 ')));
   const frames = captureCommands(...args, { ...settings, output: 'frames' });
   assert(frames.includes('mirv_streams settings edit cinemasampling settings afxClassic'));
   assert(!frames.some(command => command.includes('ffmpegEx')));
@@ -98,6 +102,23 @@ function captureHarness(capture) {
   }, onStart: handlers.recordStart, onEnd: handlers.recordEnd };
 }
 
+test('warms up the first playback before its first seek without waiting past nearby clips', () => {
+  const clip = { startTick: 512, endTick: 576, steamId: '76561199236203064', commands: [], cameraCommands: [],
+    killfeedCommands: [], radarCommands: [] };
+  const capture = { warmup: 192, commands: [], hidePlaybackHud: [], clips: [clip] };
+  const { commands, frame } = captureHarness(capture);
+  frame(64);
+  frame(192);
+  assert.deepEqual(commands, []);
+  frame(193);
+  assert.deepEqual(commands, ['demo_gototick 320']);
+
+  const nearby = captureHarness({ ...capture, clips: [{ ...clip, startTick: 2, endTick: 32 }] });
+  nearby.frame(1);
+  nearby.frame(2);
+  assert.equal(nearby.commands.at(-1), 'mirv_streams record start');
+});
+
 test('records two clips in one playback, waiting for closure before seeking backwards', () => {
   const steamId = '76561199236203064';
   const hidden = ['demo_ui_mode 0', 'cl_trueview_show_status 0'];
@@ -112,9 +133,20 @@ test('records two clips in one playback, waiting for closure before seeking back
   assert.deepEqual(commands.slice(-3), ['cl_draw_only_deathnotices 0', ...hidden]);
   assert(commands.includes('spec_mode 2'));
   assert(!commands.includes('mirv_pov 1'));
-  frame(128);
+  frame(80);
   assert(commands.includes('mirv_pov 1'));
-  assert.deepEqual(commands.slice(-3), [...hidden, 'mirv_streams record start']);
+  frame(96);
+  assert.deepEqual(commands.slice(-3), ['spec_player 1', ...hidden]);
+  frame(124);
+  assert.equal(commands.at(-1), 'demo_pause');
+  const paused = commands.length;
+  frame(124, 1999);
+  assert.equal(commands.length, paused);
+  frame(124, 1);
+  assert.deepEqual(commands.slice(paused), ['demo_resume']);
+  const firstStart = commands.length;
+  frame(128);
+  assert.deepEqual(commands.slice(firstStart), ['mirv_streams record start']);
   onStart();
   frame(192);
   assert.equal(commands.at(-1), 'mirv_streams record end; demo_pause');
@@ -126,8 +158,14 @@ test('records two clips in one playback, waiting for closure before seeking back
   frame();
   assert.equal(commands.at(-1), 'demo_resume');
   frame(32);
+  frame(64);
+  frame(92);
+  assert.equal(commands.at(-1), 'demo_pause');
+  frame(92, 2000);
+  assert.equal(commands.at(-1), 'demo_resume');
+  const secondStart = commands.length;
   frame(96);
-  assert.deepEqual(commands.slice(-3), [...hidden, 'mirv_streams record start']);
+  assert.deepEqual(commands.slice(secondStart), ['mirv_streams record start']);
   onStart();
   frame(160);
   onEnd();

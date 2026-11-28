@@ -5,27 +5,36 @@
 <title>Cinematics · Replay studio</title>
 <link rel="icon" href="data:,">
 <style>
-  :root { color-scheme: dark; font: 14px/1.45 'Segoe UI', system-ui, sans-serif; background: #090b10; color: #f0f3f6; --panel: #12161e; --inset: #0d1118; --raised: #1b222c; --line: #2a3440; --border: #3a4857; --muted: #a3b1bf; --accent: #83e5cb }
+  :root {
+    color-scheme: dark; font: 14px/1.5 Inter, 'Segoe UI', system-ui, sans-serif;
+    --canvas: #0a0a0a; --inset: #121212; --panel: #1a1a1a; --raised: #242424;
+    --line: #2a2a2a; --border: #3a3a3a; --ink: #fff; --body: #ccc; --muted: #a0a0a0;
+    --accent: #faff69; --accent-active: #e6eb52; --accent-disabled: #3a3a1f; --selected: #30301e;
+    --gutter: clamp(12px, 2.5vw, 32px);
+    background: var(--canvas); color: var(--ink);
+  }
   * { box-sizing: border-box }
   body { margin: 0 }
-  header { display: flex; align-items: center; justify-content: space-between; gap: 18px; min-height: 62px; padding: 10px clamp(12px, 1.25vw, 24px); border-bottom: 1px solid var(--line); background: var(--inset) }
+  .layout { width: min(1280px, calc(100% - 2 * var(--gutter))); margin-inline: auto }
+  header { border-bottom: 1px solid var(--line) }
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; padding-block: 8px }
   .brand { display: flex; align-items: center; gap: 12px; white-space: nowrap }
-  .brand-mark { width: 30px; height: 30px; display: grid; place-items: center; border: 1px solid var(--accent); border-radius: 50%; color: var(--accent); font: bold 13px ui-monospace, monospace }
+  .brand-mark { width: 32px; height: 32px; display: grid; place-items: center; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; font-weight: 700 }
   h1 { margin: 0; font-size: 20px; letter-spacing: -.02em }
   h2 { margin: 0 0 14px; font-size: 17px }
   h3 { margin: 0 0 12px; font-size: 15px }
   small, .muted { color: var(--muted) }
   nav { display: flex; gap: 4px; flex-wrap: wrap }
   nav button { background: transparent; border-color: transparent; color: var(--muted) }
-  nav button[aria-current=page] { background: #17272a; color: var(--accent); border-color: #33524f }
-  main { padding: 16px clamp(12px, 1.25vw, 24px) 30px }
-  .workspace { display: grid; grid-template-columns: clamp(220px, 17vw, 320px) minmax(0, 1fr); gap: 16px; align-items: start }
+  nav button[aria-current=page] { background: var(--panel); color: var(--ink); border-color: var(--border) }
+  main { padding-block: 24px 40px }
+  .workspace { display: grid; grid-template-columns: clamp(220px, 21%, 264px) minmax(0, 1fr); gap: 16px; align-items: start }
   .library, .screen { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0 }
   .library { position: sticky; top: 16px }
   [hidden] { display: none !important }
-  section, .card, dialog { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px }
+  section, .card, dialog { min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px }
   dialog { color: inherit; width: min(700px, calc(100% - 32px)); max-height: 85vh; overflow: auto }
-  dialog::backdrop { background: #05070bcc }
+  dialog::backdrop { background: #000c }
   dialog > .row + .row, dialog fieldset { margin-top: 14px }
   fieldset { border: 1px solid var(--line); border-radius: 7px; min-width: 0; padding: 9px; margin-inline: 0 }
   legend { color: var(--muted); padding: 0 5px }
@@ -38,18 +47,19 @@
   .killfeed-picker .checks { max-height: 126px }
   input[type=checkbox], input[type=radio] { min-height: 0; accent-color: var(--accent) }
   .row { display: flex; gap: 12px; align-items: end; flex-wrap: wrap }
-  label { display: grid; gap: 7px; min-width: 0; color: #b8c7c3; font-size: 13px }
-  input, select, button { font: inherit; border-radius: 7px; min-height: 38px }
-  input, select { background: var(--inset); border: 1px solid var(--border); color: #fff; padding: 7px 10px; max-width: 100% }
+  label { display: grid; gap: 8px; min-width: 0; color: var(--body); font-size: 13px }
+  input, select, button { font: inherit; border-radius: 8px; min-height: 40px }
+  input, select { background: var(--inset); border: 1px solid var(--border); color: var(--ink); padding: 8px 12px; max-width: 100% }
   input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
   input[type=number] { width: 105px }
-  button { border: 1px solid transparent; background: var(--accent); color: #112723; padding: 6px 12px; font-weight: 650; cursor: pointer }
-  button.secondary { background: var(--raised); color: #e5edf1; border-color: var(--border) }
-  button:disabled { opacity: .45; cursor: default }
-  .meta { display: flex; gap: 18px; flex-wrap: wrap; color: #c4d0cc }
-  .meta strong { color: #fff }
-  #message { margin: 0 0 12px; color: #a9eedc }
-  #message:empty { margin: 0 }
+  button { border: 1px solid transparent; background: var(--accent); color: var(--canvas); padding: 6px 14px; font-weight: 600; cursor: pointer }
+  button:active { background: var(--accent-active) }
+  button.secondary { background: var(--raised); color: var(--ink); border-color: var(--border) }
+  button:disabled { cursor: default }
+  button:disabled:not(.secondary) { background: var(--accent-disabled); color: var(--muted) }
+  button.secondary:disabled { opacity: .5 }
+  .meta { display: flex; gap: 16px; flex-wrap: wrap; color: var(--body) }
+  .meta strong { color: var(--ink) }
   .split { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; align-items: start }
   .stack { display: grid; gap: 10px }
   .card { display: grid; gap: 4px; background: var(--inset); overflow-wrap: anywhere; margin-top: 8px }
@@ -69,23 +79,23 @@
   .scroll { max-height: max(420px, 60vh); overflow: auto }
   table { border-collapse: collapse; width: 100%; text-align: left }
   th, td { border-bottom: 1px solid var(--line); padding: 9px 8px }
-  th { color: #99aaa6; font-size: 12px; font-weight: 600 }
+  th { color: var(--muted); font-size: 12px; font-weight: 600 }
   td input { width: 100%; min-width: 70px }
   .name { min-width: 180px }
   .right { text-align: right }
-  .empty { color: #90a19d; padding: 20px 0 }
+  .empty { color: var(--muted); padding: 16px 0 }
   .timeline { display: grid; gap: 5px; padding: 12px 0; margin-bottom: 8px }
-  .timeline-scale { display: flex; justify-content: space-between; color: #9baaa8; font-size: 12px }
+  .timeline-scale { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px }
   .timeline-lane { display: flex; position: relative; height: 24px; background: var(--inset); border-radius: 4px }
   .timeline-lane button { position: absolute; height: 24px; min-height: 0; min-width: 6px; padding: 0; border-radius: 3px; overflow: hidden; font-size: 10px }
-  .timeline-lane button[aria-pressed=true] { background: #ffe088; color: #28221b; z-index: 1 }
-  .timeline-lane { background-image: repeating-linear-gradient(90deg, transparent 0, transparent calc(20% - 1px), #364855 calc(20% - 1px), #364855 20%) }
+  .timeline-lane button[aria-pressed=true] { outline: 2px solid var(--ink); outline-offset: -2px; z-index: 1 }
+  .timeline-lane { background-image: repeating-linear-gradient(90deg, transparent 0, transparent calc(20% - 1px), var(--border) calc(20% - 1px), var(--border) 20%) }
   .timeline-scale { margin-left: 98px }
   .roster { display: flex; gap: 6px; flex-wrap: wrap }
   .roster button { min-height: 34px; font-size: 12px; background: var(--inset) }
   .roster button[aria-pressed=true], .setting-nav button[aria-pressed=true] { border-color: var(--accent); color: var(--accent) }
   .player-strip { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 8px; background: var(--inset) }
-  .event-row[aria-selected=true], .clip-row[aria-selected=true] { background: #223334 }
+  .event-row[aria-selected=true], .clip-row[aria-selected=true] { background: var(--selected) }
   .event-row button { min-height: 28px; padding: 3px 7px; font-size: 12px }
   .round-heading th { position: sticky; top: 0; z-index: 1; padding: 9px 10px; border-top: 2px solid var(--border); border-bottom-color: var(--line); background: var(--raised); color: var(--accent); font-size: 13px; text-align: left }
   .event-row > :first-child { padding-left: 15px }
@@ -97,7 +107,7 @@
   .field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start }
   .field-grid input:not([type=checkbox]), .field-grid select { width: 100% }
   .stretch { grid-column: 1 / -1 }
-  #message { position: fixed; right: 18px; bottom: 10px; max-width: min(520px, calc(100vw - 36px)); padding: 8px 12px; border-radius: 6px; background: #172c35; z-index: 3 }
+  #message { position: fixed; left: 50%; translate: -50% 0; bottom: 16px; width: max-content; max-width: min(520px, calc(100vw - 24px)); margin: 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--raised); color: var(--ink); overflow-wrap: anywhere; z-index: 3 }
   #message:empty { display: none }
   .overlay-preview { min-height: 92px; background: var(--inset); border: 1px solid var(--line); border-radius: 8px; display: grid; place-content: center; gap: 4px; text-align: center }
   .overlay-preview kbd, kbd { display: inline-grid; place-items: center; min-width: 25px; min-height: 23px; padding: 2px; border: 1px solid #94a8b4; border-radius: 5px; color: #fff; background: var(--raised); font-size: 11px }
@@ -112,18 +122,20 @@
   .command-list dd { margin: 0 }
   code { overflow-wrap: anywhere }
   @media(max-width: 980px) { .split { grid-template-columns: 1fr } }
-  @media(max-width: 720px) { header { align-items: flex-start; flex-direction: column; gap: 8px } .workspace, .render-columns { grid-template-columns: 1fr } .library { position: static } header, main { padding-inline: 12px } }
+  @media(max-width: 768px) { .topbar { align-items: flex-start; flex-direction: column; gap: 8px } .workspace, .render-columns { grid-template-columns: minmax(0, 1fr) } .library { position: static } main { padding-top: 16px } }
 </style>
 <header>
-  <div class="brand"><span class="brand-mark" aria-hidden="true">C</span><h1>Cinematics</h1></div>
-  <nav aria-label="Workspaces">
-    <button type="button" data-screen="players" aria-current="page">Players</button>
-    <button type="button" data-screen="generator">Video generator</button>
-    <button type="button" data-screen="cinematicScreen">Cinematic</button>
-    <button type="button" data-screen="queueScreen">Render queue <span id="queueCount"></span></button>
-  </nav>
+  <div class="topbar layout">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">C</span><h1>Cinematics</h1></div>
+    <nav aria-label="Workspaces">
+      <button type="button" data-screen="players" aria-current="page">Players</button>
+      <button type="button" data-screen="generator">Video generator</button>
+      <button type="button" data-screen="cinematicScreen">Cinematic</button>
+      <button type="button" data-screen="queueScreen">Render queue <span id="queueCount"></span></button>
+    </nav>
+  </div>
 </header>
-<main>
+<main class="layout">
   <p id="message" role="status" aria-live="polite"></p>
   <div class="workspace">
     <aside class="library" aria-label="Demo library">
@@ -174,7 +186,7 @@
       <label>Width<input id="width" type="number" min="640" max="7680" step="2" value="1920"></label>
       <label>Height<input id="height" type="number" min="360" max="4320" step="2" value="1080"></label>
       <label>Frame rate<input id="fps" type="number" min="24" max="240" value="60"></label>
-      <label>Quality (CRF / QP)<input id="quality" type="number" min="0" max="51" value="18"></label>
+      <label>Quality (lower preserves detail)<input id="quality" type="number" min="0" max="51" value="18"></label>
       <label class="check"><input id="audio" type="checkbox" checked> Game audio</label>
       <label class="check"><input id="concatenate" type="checkbox"> Concatenate clips</label>
       </div></section>
@@ -190,7 +202,7 @@
       </div>
       <section><details><summary>Advanced render settings</summary><div class="field-grid">
         <label>Output<select id="output"><option value="video">MP4 video</option><option value="frames">Image sequence</option></select></label>
-        <label>Video encoder<select id="encoder"><option value="libx264">H.264 · CPU</option><option value="h264_amf">H.264 · AMD</option></select></label>
+        <label>Video encoder<select id="encoder"><option value="libx264">H.264 · CPU</option><option value="h264_amf">H.264 · AMD</option><option value="av1_amf">AV1 · AMD</option></select></label>
         <label>Audio codec<select id="audioCodec"><option value="aac">AAC</option><option value="libmp3lame">MP3</option></select></label>
         <label>Warm-up ticks<input id="warmup" type="number" min="0" max="8192" value="192"></label>
       </div></details></section>
@@ -232,7 +244,8 @@
         <dl class="command-list">
           <dt><kbd>F5</kbd></dt><dd>Add a camera keyframe at the current demo time</dd>
           <dt><kbd>F6</kbd></dt><dd>Enable the path once you have at least four keyframes</dd>
-          <dt><kbd>F7</kbd> <kbd>F8</kbd></dt><dd>Start and finish a recording</dd>
+          <dt><kbd>F7</kbd></dt><dd>Start recording and resume playback</dd>
+          <dt><kbd>F8</kbd></dt><dd>Finish recording</dd>
           <dt><kbd>F9</kbd></dt><dd>Open free camera controls</dd>
         </dl>
         <small>Resume demo playback to record. Save a path with <code>mirv_campath save "C:/path/to/camera.xml"</code> in the CS2 console.</small>
@@ -1054,7 +1067,7 @@ function configureCreate() {
   }
   $('allPlayers').hidden = onePlayer;
   $('createPov').disabled = onePlayer;
-  if ($('createPov').disabled) $('createPov').value = 'player';
+  $('createPov').value = onePlayer ? 'player' : (preferences.createPov || 'player');
   $('weaponFilter').hidden = onePlayer;
   $('combineLabel').hidden = !['kills', 'deaths'].includes(type);
   populateWeapons();
@@ -1105,11 +1118,6 @@ $('generate').onclick = () => {
   const ids = current.players.filter(player => /^\d{17}$/.test(player.steamid));
   checks($('createPlayers'), ids.map(player => [player.steamid, player.name]), [playerId || ids[0]?.steamid]);
   checks($('createRounds'), [...new Set(current.rounds.map(round => round.round).filter(Number.isInteger))].map(round => [round, String(round)]));
-  $('createType').value = 'kills';
-  $('createPov').value = 'player';
-  $('before').value = '2';
-  $('after').value = '2';
-  $('combine').checked = true;
   $('replaceClips').checked = false;
   configureCreate();
   $('createError').textContent = '';
@@ -1135,8 +1143,10 @@ api('/api/demos').then(({ demos, nativeHud: capability }) => {
   const nativeOption = $('cinematicHud').querySelector('[value="native"]');
   nativeOption.disabled = !nativeHud.available;
   nativeOption.title = nativeHud.reason || '';
+  if (!nativeHud.available && nativeOption.selected) $('cinematicHud').value = 'demo';
   $('cinematicNativeHudStatus').textContent = nativeHud.reason || '';
   $('cinematicNativeHudStatus').hidden = nativeHud.available;
+  refreshCinematic();
   demos.forEach(file => { option($('demoList'), file, fileName(file)); replayFiles.add(file); });
   renderLibrary();
 })
@@ -1157,6 +1167,47 @@ function post(url, data) {
 const numberSettings = ['width', 'height', 'fps', 'quality', 'warmup'];
 const toggleSettings = ['audio', 'overlay', 'concatenate'];
 const choiceSettings = ['encoder', 'audioCodec', 'output', 'overlayColor', 'overlayExtra'];
+const preferenceControls = [...numberSettings, ...toggleSettings, ...choiceSettings,
+  'eventType', 'createType', 'createPov', 'before', 'after', 'combine',
+  'cinematicWidth', 'cinematicHeight', 'cinematicFps', 'cinematicHud', 'cinematicAudio',
+  'cinematicHideRadar', 'cinematicPermanentDeathNotices', 'cinematicMuteMusic'];
+const preferenceCookie = 'cinematics_settings=';
+const preferences = {};
+let savedPreferences = {};
+try {
+  const cookie = document.cookie.split('; ').find(value => value.startsWith(preferenceCookie));
+  if (cookie) savedPreferences = JSON.parse(decodeURIComponent(cookie.slice(preferenceCookie.length))) || {};
+} catch {}
+function savePreferences() {
+  document.cookie = preferenceCookie + encodeURIComponent(JSON.stringify(preferences)) +
+    '; Max-Age=31536000; Path=/; SameSite=Strict';
+}
+for (const id of preferenceControls) {
+  const input = $(id);
+  const saved = savedPreferences[id];
+  if (input.type === 'checkbox') {
+    if (typeof saved === 'boolean') preferences[id] = input.checked = saved;
+  } else if (typeof saved === 'string') {
+    const initial = input.value;
+    input.value = saved;
+    if (input.value === saved && input.value && input.validity.valid) preferences[id] = saved;
+    else input.value = initial;
+  }
+  input.addEventListener('input', () => {
+    if (!input.value || !input.validity.valid) return;
+    preferences[id] = input.type === 'checkbox' ? input.checked : input.value;
+    savePreferences();
+  });
+}
+if (Array.isArray(savedPreferences.overlayKeys)) {
+  for (const input of $('overlayKeys').querySelectorAll('input')) input.checked = savedPreferences.overlayKeys.includes(input.value);
+  preferences.overlayKeys = selected('overlayKeys');
+}
+$('overlayKeys').addEventListener('change', () => {
+  preferences.overlayKeys = selected('overlayKeys');
+  savePreferences();
+});
+
 function readRenderSettings() {
   const settings = Object.fromEntries(numberSettings.map(key => [key, Number($(key).value)]));
   for (const key of toggleSettings) settings[key] = $(key).checked;
@@ -1189,6 +1240,7 @@ $('configureOverlay').onclick = () => $('overlayDialog').showModal();
 $('overlayColor').oninput = updateOverlayPreview;
 $('overlayKeys').onchange = updateOverlayPreview;
 $('overlayExtra').onchange = updateOverlayPreview;
+updateOverlayPreview();
 
 let lastSession;
 let activeCapture;

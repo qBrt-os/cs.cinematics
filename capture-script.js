@@ -3,6 +3,8 @@
   let index = 0;
   let clip = capture.clips[index];
   let phase = 'loading';
+  // Warm up the initial playback before its first seek, without running past a nearby clip's preroll.
+  const initialSeekTick = Math.min(Math.max(64, capture.warmup + 1), Math.max(1, clip.startTick - capture.warmup));
   let playerIndex;
   let seekTick;
   let seekLeft;
@@ -16,6 +18,7 @@
   let stopped;
   let recordAt;
   let closeAt;
+  let resumeAt;
   let failed;
   let nativeHudEnabled = false;
   const changedCvars = new Map();
@@ -94,9 +97,15 @@
       }
       return;
     }
+    if (phase === 'startup-paused') {
+      if (Date.now() < resumeAt) return;
+      phase = 'armed';
+      mirv.exec('demo_resume');
+      return;
+    }
     if (!mirv.isPlayingDemo()) return;
     const tick = mirv.getDemoTick();
-    if (phase === 'loading' && tick >= Math.min(64, Math.max(1, clip.startTick))) {
+    if (phase === 'loading' && tick >= initialSeekTick) {
       seek(tick);
       return;
     }
@@ -146,16 +155,28 @@
       run(capture.hidePlaybackHud);
       nativeHudEnabled = true;
     }
-    if ((phase === 'selecting' || phase === 'ready') && tick >= clip.endTick) {
+    if (phase === 'ready' && tick >= clip.startTick - 32 && tick < clip.startTick) {
+      // Give the observer camera and HUD half a second to settle before the encoder starts.
+      mirv.exec('spec_player ' + playerIndex);
+      run(capture.hidePlaybackHud);
+      phase = 'settled';
+    }
+    if (phase === 'settled' && tick >= clip.startTick - 4 && tick < clip.startTick) {
+      // Let the game settle before resuming into the clip. The pause is outside the recording.
+      phase = 'startup-paused';
+      resumeAt = Date.now() + 2000;
+      mirv.exec('demo_pause');
+      return;
+    }
+    const readyToRecord = phase === 'ready' || phase === 'settled' || phase === 'armed';
+    if ((phase === 'selecting' || readyToRecord) && tick >= clip.endTick) {
       mirv.warning('Cinematics: clip ended before capture was ready.\n');
       quit();
       return;
     }
-    if (phase === 'ready' && tick >= clip.startTick) {
+    if (readyToRecord && tick >= clip.startTick) {
       phase = 'recording';
       recordAt = Date.now();
-      mirv.exec('spec_player ' + playerIndex);
-      run(capture.hidePlaybackHud);
       mirv.exec('mirv_streams record start');
       return;
     }

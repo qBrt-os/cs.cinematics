@@ -12,6 +12,8 @@ Setup downloads and verifies FFmpeg, HLAE, and the Native player HUD hook, insta
 
 For demo analysis and clip planning only, run `npm.cmd install` in the project folder in place of step 2. An installed copy of CS2 supplies the Steam replay library and map overviews, and is required for game capture. Presets and imported replays are saved under `projects/`, and exports go to `renders/`.
 
+Render, overlay, Cinematic, and clip creation preferences are saved in a browser cookie. Saved projects still carry their own render settings.
+
 ### If Native player HUD is unavailable
 
 Setup and the in-app HUD controls show the reason. This mode requires **CS2 Steam build `26879581`** and the exact DLL from WangChuDi prerelease 111. If the installed build differs, choose **Player-style demo HUD** with a version of HLAE compatible with your game build. If Cinematics cannot find your CS2 build, set `CINEMATICS_CS2` as described below.
@@ -43,7 +45,7 @@ Choose a Steam replay from the demo library, enter a local `.dem` path, or brows
 
 Open **Video generator → Create clips** to select players, event types, rounds, weapons, POV, and timing. Nearby kills and deaths with the same POV group by padded timing within a round. Utility Enemy POV targets come from recorded flashes and damage. Full-round clips start after freeze time and end when the player dies or the round ends. Turn on **Replace existing clips** to start over. Select a timeline bar to edit its clip, or use the table checkboxes to merge compatible clips or delete a selection. **Clip settings** can apply changes to the selection, a timeline group, or all clips. Saved presets and projects live under `projects/`.
 
-In **Cinematic**, set a start tick and choose **Open editor**. In CS2, use **F9** for the free camera, **F5** to add keyframes, **F6** to preview the path, and **F7** and **F8** to start and finish recording. Paths can be saved from the CS2 console and loaded in a clip's **Visual** settings. End a recording and save any camera path before closing the session. [HLAE camera path commands](https://github.com/advancedfx/advancedfx/wiki/Source:mirv_campath)
+In **Cinematic**, set a start tick and choose **Open editor**. In CS2, use **F9** for the free camera, **F5** to add keyframes, and **F6** to preview the path. **F7** starts recording and resumes demo playback, and **F8** finishes recording. Paths can be saved from the CS2 console and loaded in a clip's **Visual** settings. End a recording and save any camera path before closing the session. [HLAE camera path commands](https://github.com/advancedfx/advancedfx/wiki/Source:mirv_campath)
 
 **Import POV sequences** reads local cs.chrono player POV jobs. It brings in resolution, output and motion blur capture rates, supported encoders, warm-up ticks, game audio, X-ray, field of view, and death notice settings. The import reports recognized settings that it cannot apply. Use **Edit settings** beside a sequence for individual overrides.
 
@@ -56,6 +58,8 @@ In **Cinematic**, set a start tick and choose **Open editor**. In CS2, use **F9*
 In **Clip settings → Interface**, choose **Native player HUD** to use the WangChuDi HLAE fork's in-game HUD. Set **Native HUD radar** to **Hide** to remove just the radar. **Player-style demo HUD** uses CS2's standard replay HUD with a round radar and a simplified team counter. Capture hides the playback controls and TrueView status independently of the selected HUD. [Fork feature guide](https://github.com/WangChuDi/advancedfx/blob/078ab89d96a106fbd8ace449b1b77b4aa06009b1/README.md)
 
 Enable **Permanent death notices** under **Interface** to carry the kill feed across consecutive enabled clips with the same player filter. The replay plays through gaps to preserve the feed, so clips spaced far apart take longer. Under **Kill feed players**, select the players whose kills and deaths you want in the feed. **Show all players** restores the full feed. In **Recording**, **Mute game music** silences music while keeping effects and voices. Cinematic has the same options and a POV player selector for the native HUD. [HLAE death notice controls](https://github.com/advancedfx/advancedfx/wiki/Source2:mirv_deathmsg)
+
+Choose **AV1 · AMD** under **Advanced render settings → Video encoder** for AV1 MP4 exports. It requires an AMD GPU and FFmpeg build that support AV1 encoding. Cinematics checks both before launching CS2. H.264 is the default. AV1 uses constant quantization, with lower values preserving more detail and usually producing larger files. Quality numbers use each codec's own scale.
 
 Failed MP4 attempts show which stage failed and keep FFmpeg's report under the attempt folder when it starts.
 
