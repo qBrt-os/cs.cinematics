@@ -26,7 +26,9 @@ Create `.tools` in the project folder and install the tools you need. Git ignore
 - **HLAE** is required for CS2 capture and the Cinematic editor. Extract `hlae_2_193_2.zip` so that `.tools/hlae-2.193.2/HLAE.exe` and `.tools/hlae-2.193.2/x64/AfxHookSource2.dll` are in place. Cinematics configures FFmpeg for this portable install. To use a different HLAE for standard HUD modes, set `CINEMATICS_HLAE` to its executable and configure FFmpeg in that installation. [HLAE 2.193.2 release](https://github.com/advancedfx/advancedfx/releases/tag/v2.193.2)
 - **CS2** is required for game capture. Cinematics looks under the default Steam install. If CS2 is in another Steam library, set `CINEMATICS_CS2` to the full path of `game/bin/win64/cs2.exe` within that library.
 
-Set any path overrides in PowerShell before starting the app from the same window. For example, if CS2 is in a Steam library on `D:`:
+Open **Settings** to check detected paths, set tool overrides, or change the workspace theme, background, scale, and language. Restart Cinematics after saving path changes. The Spanish setting translates the main navigation and common controls. Some clip controls and diagnostic messages use English.
+
+Environment variables take precedence over saved path overrides. Set them in PowerShell before starting the app from the same window. For example, if CS2 is in a Steam library on `D:`:
 
 ```powershell
 $env:CINEMATICS_CS2 = 'D:\SteamLibrary\steamapps\common\Counter-Strike Global Offensive\game\bin\win64\cs2.exe'
@@ -43,11 +45,17 @@ npm.cmd start
 
 Choose a Steam replay from the demo library, enter a local `.dem` path, or browse for a file. Browsed files are copied into the workspace's replay library. In **Players**, select a player and a kill, death, or utility moment to inspect the radar. The radar and demo thumbnails use the installed CS2 map archives. Demos without a supported overview show relative player positions.
 
+Choose **Play moment** to replay the nearby recorded player positions, weapon fire, and damage. Pause or drag the replay position slider to inspect a specific tick.
+
 Open **Video generator → Create clips** to select players, event types, rounds, weapons, POV, and timing. Nearby kills and deaths with the same POV group by padded timing within a round. Utility Enemy POV targets come from recorded flashes and damage. Full-round clips start after freeze time and end when the player dies or the round ends. Turn on **Replace existing clips** to start over. Select a timeline bar to edit its clip, or use the table checkboxes to merge compatible clips or delete a selection. **Clip settings** can apply changes to the selection, a timeline group, or all clips. Saved presets and projects live under `projects/`.
 
-In **Cinematic**, set a start tick and choose **Open editor**. In CS2, use **F9** for the free camera, **F5** to add keyframes, and **F6** to preview the path. **F7** starts recording and resumes demo playback, and **F8** finishes recording. Paths can be saved from the CS2 console and loaded in a clip's **Visual** settings. End a recording and save any camera path before closing the session. [HLAE camera path commands](https://github.com/advancedfx/advancedfx/wiki/Source:mirv_campath)
+In **Cinematic**, set a start tick and choose **Open editor**. **F2** cycles saved appearance presets, **F3** selects the next POV player, **F4** toggles playback, and **F10/F11** seek to the previous or next replay moment. **F12** prints status in the CS2 console. Use **F9** for the free camera, **F5** to add keyframes, and **F6** to preview the path. **F7** starts recording and resumes demo playback, and **F8** finishes recording. Paths can be saved from the CS2 console and loaded in a clip's **Visual** settings. End a recording and save any camera path before closing the session. [HLAE camera path commands](https://github.com/advancedfx/advancedfx/wiki/Source:mirv_campath)
 
 In the clip editor, use **Interface** to hide assists or keep death notices for the replay. Turning off **Permanent death notices** restores the previous duration setting. **Recording** has independent checkboxes for voice chat, radio, and music. **Mute radio** covers spoken callouts and round-win announcements. **Visual** offers motion blur and depth-of-field presets.
+
+Enable **Near depth-of-field blur** alongside a blur preset to soften foreground geometry. **Environment** provides fog, sky and cloud colors, team smoke and X-ray colors, and the **Skybox gallery**. The gallery lists CS2's shipped materials and can preview the selected skybox in a new Cinematic session. A custom pack can include a PNG preview and must have its compiled `.vmat_c` and `.vtex_c` assets built for `materials/skybox/cinematics/PACK_NAME/`.
+
+Fog and the sky, smoke, and X-ray controls run in CS2. [HLAE sky controls](https://github.com/advancedfx/advancedfx/wiki/Source2%3Amirv_sky) · [HLAE color controls](https://github.com/advancedfx/advancedfx/wiki/Source2%3Amirv_colors)
 
 When a clip with radio enabled follows a muted clip, Cinematics opens a fresh CS2 session to restore the announcements.
 
@@ -55,7 +63,9 @@ When a clip with radio enabled follows a muted clip, Cinematics opens a fresh CS
 
 ## Rendering
 
-**Queue overlay only** exports WASD and mouse buttons, with optional Shift, Ctrl, and Space. Pick a press color and choose when extra keys appear. The output has a green background for chroma keying. Select **Start queue** to run queued jobs in order or **Start** to run a single job. Outputs are written under `renders/`. Input states depend on the data recorded in the demo.
+**Queue overlay only** exports a separate green-screen MP4 with **M1 W M2** above **A S D**. Optional Shift, Ctrl, and Space appear on the bottom row. Choose a preset and adjust the highlight color and keys in the overlay dialog. Input states depend on the data recorded in the demo.
+
+Select **Start queue** to render in order or **Start** to render one job. **Pause after job** allows the current render to finish. Resume the batch with **Resume queue**. **Remove** hides the job and keeps its files. Expand **Clip results** to see each clip's status and locate its outputs. The queue shows approximate disk requirements and free space. Outputs are written under `renders/`.
 
 **Add to queue** adds an offline capture job. Each job loads the replay once and records its clips in one CS2 session. Choose MP4 video or an uncompressed image sequence in **Advanced render settings**. Recording settings can request a separate EXR depth layer. MP4 capture uses HLAE and FFmpeg, then muxes game audio if enabled. **Concatenate clips** also writes a joined MP4 and, when enabled, a joined input overlay. Close any existing CS2 session before starting a capture job.
 
@@ -69,8 +79,10 @@ Choose **AV1 · AMD** under **Advanced render settings → Video encoder** for A
 
 Failed MP4 attempts show which stage failed and keep FFmpeg's report under the attempt folder when it starts.
 
+**Advanced render settings** controls TrueView, audio bitrate, and additional FFmpeg and CS2 options. Choose **Matching demo builds** for Valve's normal TrueView mode or **Try on every demo** to request it on older builds. The demo must contain the relevant playback data. FFmpeg overrides accept encoder settings such as `-g 120 -bf 2`. CS2 launch options accept flags such as `-nojoy -noborder`. [Valve's TrueView release notes](https://www.counter-strike.net/newsentry/578276333072678914)
+
 ## Development
 
-Run `npm.cmd test` to check clip planning, render commands, and capture-script behavior. A live recording is still needed to verify the EXR depth layer and interactive camera controls. TrueView, cosmetics, workshop map substitution, demo downloads, and some advanced visual settings remain open.
+Run `npm.cmd test` to check clip planning, render commands, and capture-script behavior. A live recording is still needed to verify the EXR depth layer and the full interactive camera-path workflow. Cosmetics, Workshop map substitution, and demo downloads remain open.
 
 Demo parsing uses the MIT-licensed [demoparser2](https://github.com/LaihoE/demoparser) package. The capture script uses [AdvancedFX's Source 2 scripting and recording interfaces](https://github.com/advancedfx/advancedfx/wiki/Source2:Commands).

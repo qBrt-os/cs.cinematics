@@ -2,10 +2,110 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
+const os = require('node:os');
 const { planKills } = require('./app');
 const { captureCommands, captureSessions, hudCommands, radarCommands, killfeedCommands, deathNoticeLifetime, depthOfFieldCommands } = require('./render');
 const path = require('node:path');
 const { attachUtilityTargets, planClips } = require('./demo');
+const { ffmpegOptions, cs2LaunchOptions, appearanceCommands, validAppearance } = require('./capture-options');
+const { installSkybox, listSkyboxes } = require('./skyboxes');
+const inputOverlay = require('./input-overlay');
+
+test('input overlay keeps mouse buttons beside W and puts extra keys in their own row', () => {
+  const labels = row => inputOverlay.keys.filter(key => key.row === row)
+    .sort((a, b) => a.column - b.column).map(key => key.label);
+  assert.deepEqual(labels(0), ['M1', 'W', 'M2']);
+  assert.deepEqual(labels(1), ['A', 'S', 'D']);
+  assert.deepEqual(labels(2), ['SHIFT', 'CTRL', 'SPACE']);
+  assert.notEqual(inputOverlay.pressedInk('#ffffff'), inputOverlay.pressedInk('#000000'));
+});
+
+test('accepts encoding and launch options without handing control of input or output paths to them', () => {
+  assert.deepEqual(ffmpegOptions('-g 120 -bf 2 -profile:v high'), ['-g', '120', '-bf', '2', '-profile:v', 'high']);
+  assert.deepEqual(cs2LaunchOptions('-nojoy -refresh 144'), ['-nojoy', '-refresh', '144']);
+  assert.throws(() => ffmpegOptions('-vf movie=another-file.mp4'), /Unsupported FFmpeg/);
+  assert.throws(() => cs2LaunchOptions('+exec extra.cfg'), /Unsupported CS2/);
+});
+
+test('appearance settings produce scoped game commands', () => {
+  const options = { skybox: 'materials/skybox/sky_de_mirage.vmat_c', skyColor: '#112233',
+    ctSmokeColor: '#44ff66', tXrayColor: '#445566', nearDof: true, fogDensity: 40 };
+  assert(validAppearance(options));
+  assert(!validAppearance({ skybox: 'materials/skybox/../escape.vmat_c' }));
+  const visual = appearanceCommands(options);
+  assert(visual.commands.includes('mirv_sky color 17 34 51 255'));
+  assert(visual.commands.includes('mirv_colors smokes ct 68 255 102'));
+  assert(visual.commands.includes('mirv_colors glow t 68 85 102 255'));
+  assert(visual.reset.includes('mirv_sky material default'));
+  assert(visual.reset.includes('fog_override_enable 0'));
+  assert(depthOfFieldCommands('soft', true).includes('r_dof_override_near_crisp 42'));
+});
+
+test('skybox install lists the new pack and refuses replacement or traversal', t => {
+  const game = fs.mkdtempSync(path.join(os.tmpdir(), 'cinematics-skybox-'));
+  t.after(() => fs.rmSync(game, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(game, 'pak01_dir.vpk'), 'fixture');
+  const files = [{ name: 'test.vmat_c', data: Buffer.from('material fixture').toString('base64') }];
+  installSkybox(game, { name: 'night', files });
+  assert.equal(listSkyboxes(game)[0].material, 'materials/skybox/cinematics/night/test.vmat_c');
+  assert.throws(() => installSkybox(game, { name: 'night', files }), /already exists/);
+  assert.throws(() => installSkybox(game, { name: '..', files }), /Choose a named pack/);
+});
+
+test('Cinematic console controls seek, switch POV, cycle looks and report recording', () => {
+  const commands = [], messages = [], handlers = {};
+  const player = '76561199236203064';
+  let action, tick = 16, paused = true;
+  class AdvancedfxConCommand {
+    constructor(callback) { action = name => callback({ argC: () => 2, argV: () => name }); }
+    register(name) { assert.equal(name, 'cinematics_editor'); }
+  }
+  const mirv = {
+    events: Object.fromEntries(['clientFrameStageNotify', 'recordStart', 'recordEnd'].map(key => [key,
+      { on(_id, handler) { handlers[key] = handler; } }])),
+    isPlayingDemo: () => true, isDemoPaused: () => paused, getDemoTick: () => tick,
+    getEntityFromIndex: slot => slot === 2 ? { isPlayerController: () => true, getSteamId: () => player,
+      getSanitizedPlayerName: () => 'Example Player' } : null,
+    message: line => messages.push(line),
+    exec(command) {
+      commands.push(command);
+      if (command === 'demo_pause') paused = true;
+      if (command === 'demo_resume') paused = false;
+    },
+  };
+  const cinematic = { tick, preset: 0, commands: [], hud: [], hidePlaybackHud: ['demo_ui_mode 0'], radarCommands: [],
+    players: [player], moments: [300, 500],
+    appearances: [{ name: 'Default', commands: [], reset: [] }, { name: 'Look', commands: ['apply look'], reset: ['reset look'] }] };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, 'cinematic-script.js'), 'utf8'),
+    { AdvancedfxConCommand, mirv, cinematic });
+  const frame = () => handlers.clientFrameStageNotify({ isBefore: false });
+  frame();
+  action('player');
+  assert.equal(commands.at(-1), 'spec_player "Example Player"');
+  action('appearance');
+  assert.equal(commands.at(-1), 'apply look');
+  action('toggle');
+  assert.equal(commands.at(-1), 'demo_resume');
+  action('next');
+  assert.deepEqual(commands.slice(-2), ['demo_gototick 236', 'demo_resume']);
+  tick = 236;
+  frame();
+  frame();
+  tick = 300;
+  frame();
+  assert.equal(commands.at(-1), 'demo_pause');
+  action('record');
+  assert.deepEqual(commands.slice(-2), ['demo_ui_mode 0', 'demo_resume']);
+  tick = 304;
+  frame();
+  assert.equal(commands.at(-1), 'mirv_streams record start');
+  handlers.recordStart();
+  action('status');
+  assert.match(messages.at(-1), /recording/);
+  handlers.recordEnd();
+  action('appearance');
+  assert.equal(commands.at(-1), 'reset look');
+});
 
 test('plans only real kills for the selected player and clamps the first tick', () => {
   const player = '76561199236203064';

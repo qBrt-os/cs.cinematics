@@ -5,16 +5,13 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { setTimeout: wait } = require('node:timers/promises');
 const { parseTicks } = require('@laihoe/demoparser2');
+const { ffmpegOptions, cs2LaunchOptions, appearanceCommands } = require('./capture-options');
+const inputOverlay = require('./input-overlay');
+const { activeToolPaths } = require('./app-settings');
 
-const portableFfmpeg = path.join(__dirname, '.tools', 'ffmpeg', 'bin', 'ffmpeg.exe');
-const legacyFfmpeg = path.join(process.env.LOCALAPPDATA || '', 'Programs', 'cs.chrono', 'ffmpeg', 'bin', 'ffmpeg.exe');
-const ffmpeg = process.env.CINEMATICS_FFMPEG ||
-  (!existsSync(portableFfmpeg) && existsSync(legacyFfmpeg) ? legacyFfmpeg : portableFfmpeg);
+const { ffmpegPath: ffmpeg, hlaePath: hlae, cs2Path: cs2 } = activeToolPaths;
 const localHlae = path.join(__dirname, '.tools', 'hlae-2.193.2', 'HLAE.exe');
 const povHlae = path.join(__dirname, '.tools', 'hlae-pov-2.193.2', 'HLAE.exe');
-const hlae = process.env.CINEMATICS_HLAE || localHlae;
-const cs2 = process.env.CINEMATICS_CS2 || path.join(process.env['PROGRAMFILES(X86)'] || 'C:\\Program Files (x86)',
-  'Steam', 'steamapps', 'common', 'Counter-Strike Global Offensive', 'game', 'bin', 'win64', 'cs2.exe');
 const source2Hook = launcher => path.join(path.dirname(launcher), 'x64', 'AfxHookSource2.dll');
 const ffprobe = path.join(path.dirname(ffmpeg), 'ffprobe.exe');
 const videoCodecs = new Map([['libx264', 'h264'], ['h264_amf', 'h264'], ['av1_amf', 'av1']]);
@@ -94,12 +91,12 @@ function deathNoticeLifetime(sequence) {
 const depthOfFieldPresets = new Map([
   ['off', null], ['soft', [480, 2400]], ['universal', [260, 1400]], ['strong', [140, 750]],
 ]);
-function depthOfFieldCommands(preset) {
+function depthOfFieldCommands(preset, nearDof = false) {
   const distances = depthOfFieldPresets.get(preset);
   if (distances === undefined) return [];
   if (!distances) return ['r_dof_override 0'];
   return [
-    'r_dof_override_near_blurry -100', 'r_dof_override_near_crisp 0',
+    `r_dof_override_near_blurry ${nearDof ? 6 : -100}`, `r_dof_override_near_crisp ${nearDof ? 42 : 0}`,
     `r_dof_override_far_crisp ${distances[0]}`, `r_dof_override_far_blurry ${distances[1]}`,
     'r_dof_override 1',
   ];
@@ -207,7 +204,9 @@ async function configureHlaeFfmpeg(launcher = hlae) {
 }
 
 function launchReplay(launcher, profile, script, settings) {
-  const cli = `-insecure -afxDisableSteamStorage -novid -sw -width ${settings.width} -height ${settings.height} ` +
+  const extra = cs2LaunchOptions(settings.launchArgs);
+  const cli = `-insecure -afxDisableSteamStorage -novid ${extra.includes('-fullscreen') ? '' : '-sw'} -width ${settings.width} -height ${settings.height} ` +
+    extra.join(' ') + ' ' +
     `+mirv_script_load "${gamePath(script)}"`;
   return ['-noConfig', '-customLoader', '-noGui', '-autoStart', '-hookDllPath', source2Hook(launcher),
     '-programPath', cs2, '-addEnv', 'USRLOCALCSGO=' + profile, '-cmdLine', cli];
@@ -224,8 +223,16 @@ async function cinematicSession(demo, settings, folder, signal, onRunning) {
   const script = path.join(folder, 'cinematic.js');
   const takes = path.join(folder, 'takes');
   await fs.mkdir(profile, { recursive: true });
+  const appearances = [{ name: 'Game defaults' }, ...(settings.appearances ?? [])].map(preset => {
+    const visual = appearanceCommands(preset);
+    const dof = depthOfFieldCommands(preset.depthOfField, preset.nearDof);
+    return { name: preset.name, commands: [...dof, ...visual.commands],
+      reset: [...visual.reset, ...(dof.length ? ['r_dof_override 0'] : [])] };
+  });
   const commands = [
+    'demo_ui_mode 0',
     'cl_trueview_show_status 0',
+    ...(settings.trueView === undefined ? [] : [`cl_demo_predict ${settings.trueView}`]),
     ...(settings.permanentDeathNotices ? [`mirv_deathmsg lifetime ${deathNoticeLifetime(settings)}`] : []),
     ...killfeedCommands(settings.killfeedPlayerIds, settings.hideAssists),
     'mirv_streams add normal cinematic',
@@ -233,60 +240,25 @@ async function cinematicSession(demo, settings, folder, signal, onRunning) {
     `mirv_streams record fps ${settings.fps}`,
     `mirv_streams record startMovieWav ${Number(settings.audio)}`,
     `mirv_streams record name "${gamePath(takes)}"`,
+    'bind F2 "cinematics_editor appearance"',
+    'bind F3 "cinematics_editor player"',
+    'bind F4 "cinematics_editor toggle"',
     'bind F5 "mirv_campath add"',
     'bind F6 "mirv_input end; mirv_campath enabled 1"',
-    'bind F7 "demo_ui_mode 0; cl_trueview_show_status 0; mirv_streams record start; demo_resume"',
-    'bind F8 "mirv_streams record end"',
+    'bind F7 "cinematics_editor record"',
+    'bind F8 "cinematics_editor stop"',
     'bind F9 "mirv_campath enabled 0; mirv_input camera"',
+    'bind F10 "cinematics_editor previous"',
+    'bind F11 "cinematics_editor next"',
+    'bind F12 "cinematics_editor status"',
     `playdemo "${gamePath(demo)}"`,
   ];
-  const data = `const cinematic = ${JSON.stringify({ tick: settings.tick, commands,
-    povSteamId: nativeHud ? settings.povSteamId : undefined, hud: hudCommands(settings),
+  const data = `const cinematic = ${JSON.stringify({ tick: settings.tick, commands, nativeHud,
+    povSteamId: settings.povSteamId, hud: hudCommands(settings), appearances,
+    preset: Math.max(0, appearances.findIndex(preset => preset.name === settings.appearancePreset)),
+    players: settings.players ?? [], moments: settings.moments ?? [],
     radarCommands: radarCommands(settings), hidePlaybackHud })};\n`;
-  await fs.writeFile(script, data + `
-{
-  let phase = 'loading';
-  mirv.events.recordStart.on('cinematics-editor', () => {
-    for (const command of cinematic.radarCommands) mirv.exec(command);
-    for (const command of cinematic.hidePlaybackHud) mirv.exec(command);
-  });
-  mirv.events.recordEnd.on('cinematics-editor', () => {
-    mirv.exec('mirv_panorama panelStyle panelClassName=CSGOHudDemoPlayback opacity=1');
-    mirv.exec('demo_ui_mode 2');
-  });
-  mirv.events.clientFrameStageNotify.on('cinematics-editor', ({ isBefore }) => {
-    if (isBefore || phase === 'ready' || !mirv.isPlayingDemo()) return;
-    const tick = mirv.getDemoTick();
-    if (phase === 'loading' && tick >= 16 && cinematic.tick > tick) {
-      phase = 'seeking';
-      mirv.exec('demo_gototick ' + cinematic.tick);
-    } else if (tick >= (phase === 'seeking' ? cinematic.tick : 16)) {
-      if (cinematic.povSteamId && phase !== 'pov-selected') {
-        for (let slot = 1; slot <= 64; slot++) {
-          const player = mirv.getEntityFromIndex(slot);
-          if (!player?.isPlayerController() || String(player.getSteamId()) !== cinematic.povSteamId) continue;
-          mirv.exec('spec_player ' + slot);
-          mirv.exec('spec_mode 2');
-          phase = 'pov-selected';
-          break;
-        }
-        return;
-      }
-      if (cinematic.povSteamId) {
-        mirv.exec('mirv_pov_voice off');
-        mirv.exec('mirv_pov 1');
-        for (const command of cinematic.radarCommands) mirv.exec(command);
-      }
-      phase = 'ready';
-      for (const command of cinematic.hud) mirv.exec(command);
-      mirv.exec('cl_trueview_show_status 0');
-      mirv.exec('mirv_panorama panelStyle panelId=trueview_row opacity=0');
-      mirv.exec('demo_pause');
-    }
-  });
-  for (const command of cinematic.commands) mirv.exec(command);
-}
-`);
+  await fs.writeFile(script, data + await fs.readFile(path.join(__dirname, 'cinematic-script.js'), 'utf8'));
   await waitForCapture(launcher, launchReplay(launcher, profile, script, settings), null, signal, null, game => {
     if (game) onRunning();
   }, takes);
@@ -305,7 +277,7 @@ function videoEncoderArgs(encoder, quality) {
 function captureCommands(demo, raw, rawVideo, sequence, settings) {
   const { fps, quality, encoder = 'libx264', audio } = settings;
   const rate = Math.max(sequence.frameSampling || 0, fps);
-  const videoOptions = videoEncoderArgs(encoder, quality).join(' ');
+  const videoOptions = [...videoEncoderArgs(encoder, quality), ...ffmpegOptions(settings.ffmpegArgs)].join(' ');
   const options = `{QUOTE}{FFMPEG_PATH}{QUOTE} -hide_banner -report -n -f rawvideo -pixel_format {PIXEL_FORMAT} -framerate {FRAMERATE} -video_size {WIDTH}x{HEIGHT} -i pipe:0 ${videoOptions} -pix_fmt yuv420p {QUOTE}${gamePath(rawVideo)}{QUOTE}`;
   const preset = settings.output === 'frames' ? 'afxClassic' : 'cinematics';
   const commands = [
@@ -435,14 +407,16 @@ async function* renderClipSession(demo, attempts, settings, folder, signal, prog
     if (disk.bavail * disk.bsize < bytesNeeded) throw new Error('Insufficient disk space for the requested image layers.');
   }
   const capture = { warmup, hidePlaybackHud, initialFeedTick,
-    commands: [hidePlaybackHud[0], hidePlaybackHud[1], `playdemo "${gamePath(demo)}"`],
+    commands: [hidePlaybackHud[0], hidePlaybackHud[1],
+      ...(settings.trueView === undefined ? [] : [`cl_demo_predict ${settings.trueView}`]), `playdemo "${gamePath(demo)}"`],
     clips: captures.map(({ sequence, raw, rawVideo }) => {
-      const cameraCommands = [...hudCommands(sequence), ...depthOfFieldCommands(sequence.depthOfField)];
+      const appearance = appearanceCommands(sequence);
+      const cameraCommands = [...hudCommands(sequence), ...depthOfFieldCommands(sequence.depthOfField, sequence.nearDof), ...appearance.commands];
       if (sequence.xray !== undefined) cameraCommands.push(`spec_show_xray ${Number(sequence.xray)}`);
       if (sequence.fov !== undefined) cameraCommands.push(`mirv_fov ${sequence.fov}`);
       if (sequence.hideFlash !== undefined) cameraCommands.push(`mirv_noflash ${Number(sequence.hideFlash)}`);
       if (sequence.cameraPath) cameraCommands.push(`mirv_campath load "${gamePath(sequence.cameraPath)}"`, 'mirv_campath enabled 1');
-      const reset = [];
+      const reset = [...appearance.reset];
       if (sequence.hudMode === 'native') {
         reset.push('mirv_pov 0');
         if (sequence.hideRadar) reset.push(`${radarPanel} opacity=1`);
@@ -556,7 +530,7 @@ async function finalizeClip(rawVideo, audioFile, target, settings, signal) {
   const output = ['-map', '0:v:0', '-c:v', 'copy'];
   if (audioFile) {
     input.push('-i', audioFile);
-    output.push('-map', '1:a:0', '-c:a', settings.audioCodec || 'aac', '-b:a', '256k', '-shortest');
+    output.push('-map', '1:a:0', '-c:a', settings.audioCodec || 'aac', '-b:a', `${settings.audioBitrate ?? 256}k`, '-shortest');
   }
   await run(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-nostdin', '-n', ...input, ...output,
     '-movflags', '+faststart', temp], { signal, timeout: 120000 });
@@ -575,31 +549,37 @@ async function finalizeClip(rawVideo, audioFile, target, settings, signal) {
 async function renderOverlay(demo, sequence, settings, folder, signal) {
   const length = sequence.endTick - sequence.startTick;
   if (length > 230400) throw new Error('Input overlays are limited to one hour per sequence.');
-  const keys = [
-    ['FORWARD', 'W', 1, 0], ['LEFT', 'A', 0, 1], ['BACK', 'S', 1, 1], ['RIGHT', 'D', 2, 1],
-    ['FIRE', 'M1', 3, 0], ['RIGHTCLICK', 'M2', 4, 0],
-  ];
-  const optional = { shift: ['usercmd_buttonstate_1', 'SHIFT', 0, 2],
-    ctrl: ['DUCK', 'CTRL', 1, 2], space: ['JUMP', 'SPACE', 2, 2] };
-  const extra = [...new Set(settings.overlayKeys || [])].map(key => optional[key]);
-  keys.push(...extra);
+  const extra = new Set(settings.overlayKeys || []);
+  const keys = inputOverlay.keys.filter(key => !key.option || extra.has(key.option));
   const ticks = Array.from({ length }, (_, index) => sequence.startTick + index);
-  const samples = parseTicks(demo, keys.map(([field]) => field), ticks, [sequence.povSteamId]);
-  if (!samples.some(sample => keys.some(([field]) => typeof sample[field] === 'boolean'))) {
+  const samples = parseTicks(demo, keys.map(({ field }) => field), ticks, [sequence.povSteamId]);
+  if (!samples.some(sample => keys.some(({ field }) => typeof sample[field] === 'boolean'))) {
     throw new Error('No input samples for the selected POV and tick range.');
   }
   const values = new Map(samples.map(sample => [sample.tick, sample]));
   const { width, height, fps } = settings;
   const frameCount = Math.floor(length * fps / 64);
   if (frameCount < 1) throw new Error('Sequence is too short for this frame rate.');
-  const scale = Math.round(height / 30);
-  const rgb = (settings.overlayColor || '#ff0000').slice(1).match(/../g);
-  const color = rgb.reverse().join('');
+  const keyWidth = Math.round(Math.min(height / 21, width / 6));
+  const keyHeight = Math.round(keyWidth * 0.82);
+  const gap = Math.max(3, Math.round(keyWidth * 0.16));
+  const inset = keyWidth;
+  const rows = keys.some(key => key.option) ? 3 : 2;
+  const top = height - inset - rows * keyHeight - (rows - 1) * gap;
+  const radius = Math.round(keyHeight * 0.18);
+  const half = Math.round(radius / 2);
+  const shape = `m ${radius} 0 l ${keyWidth - radius} 0 b ${keyWidth - half} 0 ${keyWidth} ${half} ${keyWidth} ${radius} ` +
+    `l ${keyWidth} ${keyHeight - radius} b ${keyWidth} ${keyHeight - half} ${keyWidth - half} ${keyHeight} ${keyWidth - radius} ${keyHeight} ` +
+    `l ${radius} ${keyHeight} b ${half} ${keyHeight} 0 ${keyHeight - half} 0 ${keyHeight - radius} ` +
+    `l 0 ${radius} b 0 ${half} ${half} 0 ${radius} 0`;
+  const accent = settings.overlayColor || '#ff0000';
+  const assColor = hex => '&H' + hex.slice(1).match(/../g).reverse().join('') + '&';
+  const outline = Math.max(1, Math.round(keyWidth / 30));
   const lines = [
-    '[Script Info]', 'ScriptType: v4.00+', `PlayResX: ${width}`, `PlayResY: ${height}`, '',
+    '[Script Info]', 'ScriptType: v4.00+', `PlayResX: ${width}`, `PlayResY: ${height}`, 'ScaledBorderAndShadow: yes', '',
     '[V4+ Styles]',
     'Format: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,Bold,Italic,Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding',
-    ...['Idle', 'Pressed'].map((name, i) => `Style: ${name},Arial,${Math.round(scale * 0.45)},&H00FFFFFF,&H00FFFFFF,${i ? '&H00' + color : '&H00383333'},&H00000000,-1,0,0,0,100,100,0,0,3,6,0,5,0,0,0,1`),
+    'Style: Key,Segoe UI,20,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1',
     '', '[Events]', 'Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text',
   ];
   const time = tick => {
@@ -607,21 +587,27 @@ async function renderOverlay(demo, sequence, settings, folder, signal) {
     const pad = number => String(number).padStart(2, '0');
     return `${Math.floor(value / 360000)}:${pad(Math.floor(value / 6000) % 60)}:${pad(Math.floor(value / 100) % 60)}.${pad(value % 100)}`;
   };
-  for (const [field, label, column, row] of keys) {
+  for (const { field, label, column, row, option } of keys) {
     const isPressed = tick => {
       const value = values.get(tick)?.[field];
       return field === 'usercmd_buttonstate_1' ? (Number(value) & 0x20000) !== 0 : value === true;
     };
-    const dynamic = settings.overlayExtra !== 'always' && row === 2;
+    const dynamic = settings.overlayExtra !== 'always' && option;
     let start = 0;
     let pressed = isPressed(ticks[0]);
-    const x = scale + Math.round(column * scale * 1.4);
-    const y = height - scale * (4 - row);
+    const x = inset + column * (keyWidth + gap);
+    const y = top + row * (keyHeight + gap);
+    const size = Math.round(keyHeight * (option ? 0.36 : 0.54));
     for (let index = 1; index <= length; index++) {
       const value = isPressed(sequence.startTick + index);
       if (value === pressed && index < length) continue;
       if ((!dynamic || pressed) && time(start) !== time(index)) {
-        lines.push(`Dialogue: 0,${time(start)},${time(index)},${pressed ? 'Pressed' : 'Idle'},,0,0,0,,{\\pos(${x},${y})}${label}`);
+        const timing = `${time(start)},${time(index)},Key,,0,0,0,,`;
+        const fill = assColor(pressed ? accent : inputOverlay.fill);
+        const border = assColor(pressed ? inputOverlay.ink : inputOverlay.border);
+        const ink = assColor(pressed ? inputOverlay.pressedInk(accent) : inputOverlay.ink);
+        lines.push(`Dialogue: 0,${timing}{\\an7\\pos(${x},${y})\\bord${outline}\\1c${fill}\\3c${border}\\p1}${shape}`,
+          `Dialogue: 1,${timing}{\\an5\\pos(${x + keyWidth / 2},${y + keyHeight / 2})\\fs${size}\\1c${ink}}${label}`);
       }
       start = index;
       pressed = value;

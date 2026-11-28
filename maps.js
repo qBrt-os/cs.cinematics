@@ -37,6 +37,7 @@ function mapEntries(folder) {
         const size = tree.readUInt32LE(cursor + 12);
         cursor += 18;
         if ((dir === 'resource/overviews' && ext === 'txt') ||
+            (dir === 'materials/skybox' && ext === 'vmat_c') ||
             (ext === 'vtex_c' && ['panorama/images/overheadmaps', 'panorama/images/map_icons/screenshots/360p'].includes(dir))) {
           files.set(`${dir}/${name}.${ext}`, { part, offset, size, preload: tree.subarray(cursor, cursor + preload) });
         }
@@ -44,13 +45,15 @@ function mapEntries(folder) {
       }
     }
   }
-  return name => {
+  const read = name => {
     const asset = files.get(name);
     if (!asset) return;
     const inline = asset.part === 0x7fff;
     const file = inline ? index : path.join(folder, `pak01_${String(asset.part).padStart(3, '0')}.vpk`);
     return Buffer.concat([asset.preload, readRange(file, asset.offset + (inline ? start + tree.length : 0), asset.size)]);
   };
+  read.names = [...files.keys()];
+  return read;
 }
 
 function unpackLz4(input, size) {
@@ -174,4 +177,4 @@ function createMapReader(folder) {
   };
 }
 
-module.exports = { createMapReader };
+module.exports = { createMapReader, mapEntries };

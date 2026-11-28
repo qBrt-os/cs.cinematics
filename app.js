@@ -6,12 +6,13 @@ const { pipeline } = require('node:stream/promises');
 const { randomUUID } = require('node:crypto');
 const { parseEvent } = require('@laihoe/demoparser2');
 const { renderClips, renderOverlay, cinematicSession, concatenateClips, depthOfFieldPresets, nativeHudStatus, videoCodecs } = require('./render');
-const { analyzeDemo, planClips, positionsAt, actionGapTicks } = require('./demo');
+const { analyzeDemo, planClips, positionsAt, radarReplay, actionGapTicks } = require('./demo');
 const { createMapReader } = require('./maps');
+const { ffmpegOptions, cs2LaunchOptions, validAppearance, appearanceKeys } = require('./capture-options');
+const { listSkyboxes, skyboxPreview, installSkybox } = require('./skyboxes');
+const { readAppSettings, saveAppSettings, checkTools, toolPaths, activeToolPaths } = require('./app-settings');
 
-const gameDir = process.env.CINEMATICS_CS2 ? path.resolve(path.dirname(process.env.CINEMATICS_CS2), '..', '..', 'csgo') :
-  path.join(process.env['PROGRAMFILES(X86)'] || 'C:\\Program Files (x86)',
-    'Steam', 'steamapps', 'common', 'Counter-Strike Global Offensive', 'game', 'csgo');
+const gameDir = path.resolve(path.dirname(activeToolPaths.cs2Path), '..', '..', 'csgo');
 const replayDir = path.join(gameDir, 'replays');
 const readMap = createMapReader(gameDir);
 const projectDir = path.join(__dirname, 'projects');
@@ -21,6 +22,7 @@ const renderDir = path.join(__dirname, 'renders');
 const referenceDir = path.join(process.env.APPDATA || '', 'CS.CHRONO', 'jobs');
 const jobId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 let activeRender;
+let queuePaused = false;
 let cinematic;
 
 function planKills(events, steamid, before, after, group = false) {
@@ -83,7 +85,7 @@ function validProject(project) {
   return { version: 1, demo, sequences: project.sequences.map(normalizeClipSettings) };
 }
 
-function normalizeClipSettings({ mutePlayerVoices, ...settings }) {
+function normalizeClipSettings({ mutePlayerVoices, weather, surface, worldTint, lightning, ...settings }) {
   if (settings.hudMode === 'player') settings.hudMode = 'demo';
   if (mutePlayerVoices !== undefined) {
     settings.muteVoiceChat ??= mutePlayerVoices;
@@ -94,12 +96,12 @@ function normalizeClipSettings({ mutePlayerVoices, ...settings }) {
 
 const clipOptions = ['recordAudio', 'recordDepth', 'xray', 'hudMode', 'deathNoticesOnly', 'hideFlash', 'cameraPath', 'frameSampling', 'fov',
   'depthOfField', 'deathNoticeSeconds', 'permanentDeathNotices', 'hideAssists', 'muteMusic', 'mutePlayerVoices', 'muteVoiceChat', 'muteGameCallouts',
-  'hideRadar', 'killfeedPlayerIds', 'povSteamId'];
+  'hideRadar', 'killfeedPlayerIds', 'povSteamId', ...appearanceKeys];
 function validClipOptions(options) {
   const { recordAudio, recordDepth, xray, hudMode, deathNoticesOnly, hideFlash, cameraPath, frameSampling, fov,
     depthOfField, deathNoticeSeconds, permanentDeathNotices, hideAssists, muteMusic, mutePlayerVoices, muteVoiceChat, muteGameCallouts,
     hideRadar, killfeedPlayerIds, povSteamId } = options;
-  return [recordAudio, recordDepth, xray, deathNoticesOnly, hideFlash, permanentDeathNotices, hideAssists, muteMusic, mutePlayerVoices,
+  return validAppearance(options) && [recordAudio, recordDepth, xray, deathNoticesOnly, hideFlash, permanentDeathNotices, hideAssists, muteMusic, mutePlayerVoices,
     muteVoiceChat, muteGameCallouts, hideRadar]
     .every(value => value === undefined || typeof value === 'boolean') &&
     (hudMode === undefined || ['demo', 'player', 'native', 'notices'].includes(hudMode)) &&
@@ -114,12 +116,12 @@ function validClipOptions(options) {
     (povSteamId === undefined || (typeof povSteamId === 'string' && /^\d{17}$/.test(povSteamId)));
 }
 
-async function bodyJson(req) {
+async function bodyJson(req, limit = 1_000_000) {
   if (req.headers['content-type']?.split(';')[0] !== 'application/json') throw new Error('Expected JSON');
   let body = '';
   for await (const chunk of req) {
     body += chunk;
-    if (body.length > 1_000_000) throw new Error('Request too large');
+    if (body.length > limit) throw new Error('Request too large');
   }
   return JSON.parse(body);
 }
@@ -150,6 +152,7 @@ function importReference(id) {
       xray: options.showXRay, deathNoticesOnly: options.showOnlyDeathNotices,
       hudMode: nativeHud && options.showOnlyDeathNotices !== true ? 'native' : undefined,
       depthOfField: depthOfFieldPresets.has(depthOfField) ? depthOfField : undefined,
+      nearDof: options.dofNearBlurEnabled === true ? true : undefined,
       hideAssists: typeof showAssists === 'boolean' ? !showAssists : undefined,
       muteVoiceChat: typeof playerVoices === 'boolean' ? !playerVoices : undefined,
       permanentDeathNotices: permanentDeathNotices || undefined,
@@ -160,39 +163,45 @@ function importReference(id) {
   const audioCodec = config.ffmpegSettings?.audioCodec;
   return { ...project, settings: { width: config.width, height: config.height, fps: config.framerate,
     quality: config.ffmpegSettings?.constantRateFactor, audio: config.sequences?.some(s => s.recordAudio) ?? true,
-    warmup: config.renderWarmupTicks, encoder: videoCodecs.has(encoder) ? encoder : 'libx264',
+    warmup: config.renderWarmupTicks, trueView: config.trueView === true ? 2 : config.trueView === false ? 0 : undefined,
+    encoder: videoCodecs.has(encoder) ? encoder : 'libx264',
     audioCodec: audioCodec === 'libmp3lame' ? audioCodec : 'aac', overlay: config.inputOverlay?.enabled === true,
     overlayColor: config.inputOverlay?.accentColor || '#ff0000', overlayExtra: config.inputOverlay?.extraKeyMode || 'dynamic',
     overlayKeys: (config.inputOverlay?.extraKeys || []).filter(key => ['shift', 'ctrl', 'space'].includes(key)),
     concatenate: config.concatenateSequences === true },
   unsupported: [encoder && !videoCodecs.has(encoder) && `Encoder ${encoder}`,
     audioCodec && !['aac', 'libmp3lame'].includes(audioCodec) && `Audio codec ${audioCodec}`,
-    config.trueView && 'TrueView', config.hudLikePov && !nativeHud && 'Native player HUD', config.workshopMap && 'Workshop map',
+    config.hudLikePov && !nativeHud && 'Native player HUD', config.workshopMap && 'Workshop map',
     ...original.flatMap(s => {
       const options = s.settings || {};
       return [options.separateViewmodel && 'Viewmodel layer',
         options.reshadePresetId && 'ReShade preset', options.overrideCfg && 'Custom game commands',
         options.playerVoices && options.separatePlayerVoices && 'Separate player voice track',
-        options.dofNearBlurEnabled && 'Near depth-of-field blur', options.killfeedSettings?.enabled && 'Custom killfeed styling'];
+        options.killfeedSettings?.enabled && 'Custom killfeed styling'];
     })].filter(Boolean).filter((value, index, all) => all.indexOf(value) === index) };
 }
 
 function validRenderSettings(settings) {
   const { width, height, fps, quality, audio, overlay = false, overlayOnly = false, warmup = 192,
     encoder = 'libx264', audioCodec = 'aac', output = 'video', overlayColor = '#ff0000',
-    overlayExtra = 'dynamic', overlayKeys = [], concatenate = false, keepIntermediate = false } = settings || {};
+    overlayExtra = 'dynamic', overlayKeys = [], concatenate = false, keepIntermediate = false,
+    trueView, ffmpegArgs = '', launchArgs = '', audioBitrate = 256 } = settings || {};
   if (![width, height, fps, quality, warmup].every(Number.isInteger) || width % 2 || height % 2 ||
       width < 640 || width > 7680 || height < 360 || height > 4320 || fps < 24 || fps > 240 ||
       quality < 0 || quality > 51 || warmup < 0 || warmup > 8192 ||
       !videoCodecs.has(encoder) || !['aac', 'libmp3lame'].includes(audioCodec) ||
       !['video', 'frames'].includes(output) ||
+      (trueView !== undefined && ![0, 1, 2].includes(trueView)) ||
+      !Number.isInteger(audioBitrate) || audioBitrate < 64 || audioBitrate > 320 ||
       !/^#[0-9a-f]{6}$/i.test(overlayColor) || !['dynamic', 'always'].includes(overlayExtra) ||
       !Array.isArray(overlayKeys) || overlayKeys.some(key => !['shift', 'ctrl', 'space'].includes(key)) ||
       [audio, overlay, overlayOnly, concatenate, keepIntermediate].some(value => typeof value !== 'boolean')) {
     throw new Error('Invalid capture settings');
   }
+  ffmpegOptions(ffmpegArgs);
+  cs2LaunchOptions(launchArgs);
   return { width, height, fps, quality, audio, overlay, overlayOnly, warmup, encoder, audioCodec, output,
-    overlayColor, overlayExtra, overlayKeys, concatenate, keepIntermediate };
+    overlayColor, overlayExtra, overlayKeys, concatenate, keepIntermediate, trueView, ffmpegArgs, launchArgs, audioBitrate };
 }
 
 function checkConcatenation(sequences, settings) {
@@ -226,8 +235,28 @@ function getRenderJobs() {
     const file = path.join(renderDir, id, 'job.json');
     if (!fs.existsSync(file)) return [];
     const job = readJson(file);
-    return job.id === id ? [{ ...job, createdAt: job.createdAt ?? fs.statSync(file).birthtimeMs }] : [];
+    return job.id === id && !job.removed ? [{ ...job, createdAt: job.createdAt ?? fs.statSync(file).birthtimeMs }] : [];
   }).sort((a, b) => a.createdAt - b.createdAt);
+}
+
+function writeRenderJob(job) {
+  const dir = path.join(renderDir, job.id);
+  const temp = path.join(dir, 'job.tmp');
+  fs.writeFileSync(temp, JSON.stringify(job, null, 2));
+  fs.renameSync(temp, path.join(dir, 'job.json'));
+}
+
+function estimateRenderBytes({ settings, sequences }) {
+  const { width, height, fps, output, overlayOnly, overlay, concatenate } = settings;
+  return Math.ceil(sequences.reduce((total, clip) => {
+    const frames = Math.ceil((clip.endTick - clip.startTick) / 64 * fps);
+    // A quality-based encode has no fixed bitrate. Use 8 Mbps at 1080p60 as a planning estimate.
+    const compressed = width * height * frames * 8_000_000 / (1920 * 1080 * 60 * 8);
+    const images = width * height * frames * 4;
+    const video = overlayOnly ? 0 : output === 'frames' ? images : compressed;
+    return total + (video + (overlay || overlayOnly ? compressed : 0)) * (concatenate && sequences.length > 1 ? 2 : 1) +
+      (!overlayOnly && clip.recordDepth ? images : 0);
+  }, 0));
 }
 
 async function removeRenderIntermediates(folder, intermediates) {
@@ -252,10 +281,10 @@ async function runRender(job, signal) {
   const dir = path.join(renderDir, job.id);
   const update = (status, message = '') => {
     Object.assign(job, { status, message });
-    const temp = path.join(dir, 'job.tmp');
-    fs.writeFileSync(temp, JSON.stringify(job, null, 2));
-    fs.renameSync(temp, path.join(dir, 'job.json'));
+    writeRenderJob(job);
   };
+  job.clipResults = job.sequences.map(() => ({ status: 'Waiting', outputs: [] }));
+  let currentClip;
   try {
     const clips = [];
     const overlays = [];
@@ -263,24 +292,34 @@ async function runRender(job, signal) {
     const attempts = job.sequences.map((sequence, index) => ({
       sequence, folder: path.join(dir, `sequence-${index + 1}-${randomUUID()}`)
     }));
-    const progress = (index, message) => update('Running', `${index + 1}/${job.sequences.length} · ${message}`);
+    const progress = (index, message) => {
+      currentClip = job.clipResults[index];
+      Object.assign(currentClip, { status: 'Running', message });
+      update('Running', `${index + 1}/${job.sequences.length} · ${message}`);
+    };
+    const resultFor = (index, files, status) => {
+      const result = job.clipResults[index];
+      result.outputs.push(...files);
+      job.outputs.push(...files);
+      Object.assign(result, { status, message: '' });
+      update('Running', job.message);
+    };
     if (job.settings.overlay || job.settings.overlayOnly) {
       for (const [index, attempt] of attempts.entries()) {
         signal.throwIfAborted();
         progress(index, 'Encoding input overlay');
         const file = await renderOverlay(job.demo, attempt.sequence, job.settings, attempt.folder, signal);
         overlays.push(file);
-        job.outputs.push(file);
+        resultFor(index, [file], job.settings.overlayOnly ? 'Completed' : 'Overlay ready');
         intermediateFiles.push(path.join(attempt.folder, 'overlay.ass'));
       }
     }
     if (!job.settings.overlayOnly) {
       const session = path.join(dir, `capture-${randomUUID()}`);
       intermediateFiles.push(session);
-      for await (const { file, depth, intermediates = [] } of renderClips(job.demo, attempts, job.settings, session, signal, progress)) {
+      for await (const { index, file, depth, intermediates = [] } of renderClips(job.demo, attempts, job.settings, session, signal, progress)) {
         clips.push(file);
-        job.outputs.push(file);
-        if (depth) job.outputs.push(depth);
+        resultFor(index, depth ? [file, depth] : [file], 'Completed');
         intermediateFiles.push(...intermediates);
       }
     }
@@ -302,10 +341,14 @@ async function runRender(job, signal) {
       catch (error) { cleanupMessage = `Some intermediate files were kept. ${error.message}`; }
     }
     update('Completed', cleanupMessage);
-  } catch (error) { update(signal.aborted ? 'Stopped' : 'Failed', error.message); }
+  } catch (error) {
+    const status = signal.aborted ? 'Stopped' : 'Failed';
+    if (currentClip?.status === 'Running') Object.assign(currentClip, { status, message: error.message });
+    update(status, error.message);
+  }
 }
 
-function startJobs(jobs) {
+function startJobs(jobs, batch = false) {
   if (activeRender) throw new Error('A capture is already running');
   if (cinematic?.controller) throw new Error('Close the Cinematic session before starting the render queue.');
   if (!jobs.length) throw new Error('No render jobs are queued');
@@ -314,15 +357,18 @@ function startJobs(jobs) {
     Object.assign(job, validProject(job), { settings: validRenderSettings(job.settings) });
     checkConcatenation(job.sequences, job.settings);
   }
-  activeRender = { id: jobs[0].id, controller };
+  if (batch) queuePaused = false;
+  activeRender = { id: jobs[0].id, controller, batch, pauseRequested: false };
   (async () => {
     try {
       for (const job of jobs) {
         if (controller.signal.aborted) break;
+        if (readJson(path.join(renderDir, job.id, 'job.json')).removed) continue;
         activeRender.id = job.id;
         job.outputs = [];
         await runRender(job, controller.signal);
-        if (job.status !== 'Completed') break;
+        if (activeRender.pauseRequested) queuePaused = true;
+        if (job.status !== 'Completed' || activeRender.pauseRequested) break;
       }
     } finally { activeRender = undefined; }
   })().catch(console.error);
@@ -346,6 +392,11 @@ async function request(req, res) {
       const html = fs.readFileSync(path.join(__dirname, 'index.html'));
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': html.length });
       return res.end(html);
+    }
+    if (req.method === 'GET' && url.pathname === '/input-overlay.js') {
+      const script = fs.readFileSync(path.join(__dirname, 'input-overlay.js'));
+      res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Content-Length': script.length });
+      return res.end(script);
     }
     if (req.method === 'GET' && url.pathname === '/api/demos') {
       const demos = fs.existsSync(replayDir) ? fs.readdirSync(replayDir)
@@ -395,10 +446,30 @@ async function request(req, res) {
       res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': image.length, 'Cache-Control': 'private, max-age=3600' });
       return res.end(image);
     }
-    if (req.method === 'GET' && url.pathname === '/api/positions') {
+    if (req.method === 'GET' && url.pathname === '/api/skyboxes') {
+      return json(res, 200, { skyboxes: listSkyboxes(gameDir) });
+    }
+    if (url.pathname === '/api/settings' && ['GET', 'POST'].includes(req.method)) {
+      const settings = req.method === 'GET' ? readAppSettings() : saveAppSettings(await bodyJson(req));
+      const paths = toolPaths(settings);
+      return json(res, 200, { settings, paths, checks: checkTools(paths),
+        restartRequired: Object.keys(paths).some(key => paths[key].toLowerCase() !== activeToolPaths[key].toLowerCase()) });
+    }
+    if (req.method === 'GET' && url.pathname === '/api/skybox-preview') {
+      const image = skyboxPreview(gameDir, url.searchParams.get('material'));
+      if (!image) return json(res, 404, { error: 'Skybox preview unavailable.' });
+      res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': image.length });
+      return res.end(image);
+    }
+    if (req.method === 'POST' && url.pathname === '/api/skyboxes/install') {
+      installSkybox(gameDir, await bodyJson(req, 65_000_000));
+      return json(res, 201, { skyboxes: listSkyboxes(gameDir) });
+    }
+    if (req.method === 'GET' && ['/api/positions', '/api/radar-replay'].includes(url.pathname)) {
       const tick = Number(url.searchParams.get('tick'));
       if (!Number.isInteger(tick) || tick < 0 || tick > 2147483647) throw new Error('Invalid event tick');
-      return json(res, 200, positionsAt(validDemo(url.searchParams.get('path') || ''), tick));
+      const demo = validDemo(url.searchParams.get('path') || '');
+      return json(res, 200, url.pathname === '/api/positions' ? positionsAt(demo, tick) : radarReplay(demo, tick));
     }
     if (req.method === 'POST' && url.pathname === '/api/clips') {
       const input = await bodyJson(req);
@@ -444,7 +515,10 @@ async function request(req, res) {
     }
     if (req.method === 'GET' && url.pathname === '/api/renders') {
       const session = cinematic && { status: cinematic.status, message: cinematic.message, folder: cinematic.folder };
-      return json(res, 200, { jobs: getRenderJobs(), active: activeRender?.id, cinematic: session });
+      const jobs = getRenderJobs().map(job => ({ ...job, estimatedBytes: estimateRenderBytes(job) }));
+      const disk = fs.statfsSync(fs.existsSync(renderDir) ? renderDir : __dirname);
+      return json(res, 200, { jobs, active: activeRender?.id, runningQueue: activeRender?.batch,
+        pauseRequested: activeRender?.pauseRequested, queuePaused, freeBytes: disk.bavail * disk.bsize, cinematic: session });
     }
     if (req.method === 'POST' && url.pathname === '/api/cinematic-start') {
       const input = await bodyJson(req);
@@ -452,6 +526,17 @@ async function request(req, res) {
       const demo = validDemo(input.demo);
       const settings = validRenderSettings({ ...input, quality: 18 });
       if (!Number.isInteger(input.tick) || input.tick < 0 || input.tick > 2147483647) throw new Error('Invalid Cinematic start tick.');
+      const { moments = [], players = [], appearancePreset = '', previewSkybox } = input;
+      if (!Array.isArray(moments) || moments.length > 10000 || moments.some(tick => !Number.isInteger(tick) || tick < 0 || tick > 2147483647) ||
+          !Array.isArray(players) || players.length > 64 || players.some(id => typeof id !== 'string' || !/^\d{17}$/.test(id)) ||
+          typeof appearancePreset !== 'string' || appearancePreset.length > 40 || !validAppearance({ skybox: previewSkybox })) {
+        throw new Error('Invalid Cinematic controls.');
+      }
+      const appearances = (fs.existsSync(presetsFile) ? readJson(presetsFile) : [])
+        .filter(([name, options]) => typeof name === 'string' && name.length <= 40 && options && validClipOptions(options) &&
+          ['depthOfField', ...appearanceKeys].some(key => options[key] !== undefined))
+        .map(([name, options]) => ({ ...options, name }));
+      if (previewSkybox) appearances.unshift({ name: 'Skybox preview', skybox: previewSkybox });
       const { hudMode, povSteamId, permanentDeathNotices, hideAssists, muteMusic, mutePlayerVoices, muteVoiceChat, muteGameCallouts,
         hideRadar, killfeedPlayerIds } = input;
       const clip = { hudMode, povSteamId, permanentDeathNotices, hideAssists, muteMusic, mutePlayerVoices, muteVoiceChat, muteGameCallouts,
@@ -466,7 +551,9 @@ async function request(req, res) {
       const controller = new AbortController();
       const session = { status: 'Starting', message: 'Launching CS2 and HLAE.', folder, controller };
       cinematic = session;
-      cinematicSession(demo, { ...settings, ...normalizeClipSettings(clip), tick: input.tick },
+      cinematicSession(demo, { ...settings, ...normalizeClipSettings(clip), tick: input.tick,
+        appearancePreset: previewSkybox ? 'Skybox preview' : appearancePreset,
+        appearances, players, moments: [...new Set(moments)].sort((a, b) => a - b) },
         folder, controller.signal, () => {
         if (session.status === 'Starting') Object.assign(session, { status: 'Running', message: 'Camera and recording controls are in CS2.' });
       }).then(() => {
@@ -486,11 +573,22 @@ async function request(req, res) {
       return json(res, 202, {});
     }
     if (req.method === 'POST' && url.pathname === '/api/open-output') {
-      const { id } = await bodyJson(req);
+      const { id, output } = await bodyJson(req);
       const folder = id === 'cinematic' ? cinematic?.folder :
         typeof id === 'string' && jobId.test(id) ? path.join(renderDir, id) : undefined;
       if (!folder || !fs.statSync(folder, { throwIfNoEntry: false })?.isDirectory()) throw new Error('Output folder not found.');
-      execFile('explorer.exe', [folder], () => {});
+      if (output === undefined) execFile('explorer.exe', [folder], () => {});
+      else {
+        const job = getRenderJobs().find(job => job.id === id);
+        const file = Number.isInteger(output) && job?.outputs[output];
+        if (typeof file !== 'string') throw new Error('Output not found.');
+        const target = fs.realpathSync(file);
+        const relative = path.relative(fs.realpathSync(folder), target);
+        if (!relative || relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) {
+          throw new Error('Output is outside the render folder.');
+        }
+        execFile('explorer.exe', [fs.statSync(target).isDirectory() ? target : '/select,' + target], () => {});
+      }
       return json(res, 200, {});
     }
     if (req.method === 'POST' && url.pathname === '/api/renders') {
@@ -506,8 +604,22 @@ async function request(req, res) {
     }
     if (req.method === 'POST' && url.pathname === '/api/queue-start') {
       await bodyJson(req);
-      startJobs(getRenderJobs().filter(job => job.status === 'Queued'));
+      startJobs(getRenderJobs().filter(job => job.status === 'Queued'), true);
       return json(res, 202, { id: activeRender?.id });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/queue-pause') {
+      const { pause } = await bodyJson(req);
+      if (!activeRender?.batch || typeof pause !== 'boolean') throw new Error('The render queue is not running.');
+      activeRender.pauseRequested = pause;
+      return json(res, 200, {});
+    }
+    if (req.method === 'POST' && url.pathname === '/api/render-remove') {
+      const { id } = await bodyJson(req);
+      if (id === activeRender?.id) throw new Error('Stop the job before removing it.');
+      const job = getRenderJobs().find(job => job.id === id);
+      if (!job) throw new Error('Capture job not found.');
+      writeRenderJob({ ...job, removed: true });
+      return json(res, 200, {});
     }
     if (req.method === 'POST' && url.pathname === '/api/render-stop') {
       const { id } = await bodyJson(req);

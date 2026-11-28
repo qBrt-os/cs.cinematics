@@ -153,4 +153,22 @@ function positionsAt(demo, tick) {
     .filter(player => Number.isFinite(player.X) && Number.isFinite(player.Y) && player.health > 0);
 }
 
-module.exports = { analyzeDemo, attachUtilityTargets, mergeCloseClips, planClips, positionsAt, actionGapTicks };
+function radarReplay(demo, tick) {
+  const start = Math.max(0, tick - 3 * 64);
+  const end = Math.min(2147483647, tick + 2 * 64);
+  const ticks = Array.from({ length: Math.floor((end - start) / 4) + 1 }, (_, index) => start + index * 4);
+  if (!ticks.includes(tick)) ticks.push(tick);
+  const frames = new Map(ticks.sort((a, b) => a - b).map(tick => [tick, []]));
+  for (const player of parseTicks(demo, ['X', 'Y', 'team_num', 'health'], ticks)) {
+    if (Number.isFinite(player.X) && Number.isFinite(player.Y) && player.health > 0) {
+      frames.get(player.tick)?.push(player);
+    }
+  }
+  const events = parseEvents(demo, ['weapon_fire', 'player_hurt'], [], [])
+    .filter(event => event.tick >= start && event.tick <= end)
+    .map(event => event.event_name === 'weapon_fire' ? { tick: event.tick, shooter: event.user_steamid } :
+      { tick: event.tick, shooter: event.attacker_steamid, victim: event.user_steamid, damage: event.dmg_health });
+  return { frames: [...frames].filter(([, players]) => players.length), events };
+}
+
+module.exports = { analyzeDemo, attachUtilityTargets, mergeCloseClips, planClips, positionsAt, radarReplay, actionGapTicks };
