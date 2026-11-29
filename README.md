@@ -1,6 +1,6 @@
 # Cinematics
 
-Analyze Counter-Strike 2 replays, turn match moments into clips, and capture footage on Windows. Cinematics runs locally and works without an account.
+Browse kills and utility plays in CS2 demos and replay them on the radar. Render clips from a player’s POV or build your own shots with camera keyframes.
 
 ![Cinematics walkthrough showing Players, Video generator, Cinematic, Render queue, and Settings](docs/walkthrough.gif)
 
