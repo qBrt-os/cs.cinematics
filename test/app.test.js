@@ -11,6 +11,24 @@ const { ffmpegOptions, cs2LaunchOptions, appearanceCommands, validAppearance } =
 const { installSkybox, listSkyboxes } = require('../src/skyboxes');
 const inputOverlay = require('../public/input-overlay');
 const { sizeRenderJobs } = require('../src/render-size');
+const { validGraphicsVideo, readGraphicsConfigs, saveGraphicsConfig, deleteGraphicsConfig } = require('../src/graphics-config');
+
+test('capture graphics configs save independently and reject invalid replacements', t => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'cinematics-graphics-'));
+  const file = path.join(folder, 'graphics-configs.data');
+  t.after(() => { fs.rmSync(file, { force: true }); fs.rmdirSync(folder); });
+  const editing = '"video.cfg"\r\n{ "Version" "16" "setting.r_texturefilteringquality" "5" }\r\n';
+  const low = '"video.cfg" { "setting.videocfg_hdr_detail" "-1" "setting.msaa_samples" "0" }';
+  assert.equal(readGraphicsConfigs(file).size, 0);
+  assert.ok(validGraphicsVideo('\uFEFF' + editing));
+  saveGraphicsConfig(file, 'Editing', editing);
+  saveGraphicsConfig(file, 'Low quality', low);
+  assert.throws(() => saveGraphicsConfig(file, 'Editing', editing + 'exec autoexec.cfg'), /Invalid capture graphics config/);
+  assert.deepEqual([...readGraphicsConfigs(file)], [['Editing', editing], ['Low quality', low]]);
+  deleteGraphicsConfig(file, 'Editing');
+  assert.throws(() => deleteGraphicsConfig(file, 'Editing'), /not found/);
+  assert.deepEqual([...readGraphicsConfigs(file)], [['Low quality', low]]);
+});
 
 test('saved render sizes count nested files once and skip jobs without exports', t => {
   const renderDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cinematics-size-'));

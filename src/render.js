@@ -8,6 +8,7 @@ const { parseTicks } = require('@laihoe/demoparser2');
 const { ffmpegOptions, cs2LaunchOptions, appearanceCommands } = require('./capture-options');
 const inputOverlay = require('../public/input-overlay');
 const { activeToolPaths } = require('./app-settings');
+const { videoFile, validGraphicsVideo } = require('./graphics-config');
 
 const { ffmpegPath: ffmpeg, hlaePath: hlae, cs2Path: cs2 } = activeToolPaths;
 const localHlae = path.join(__dirname, '..', '.tools', 'hlae-2.193.2', 'HLAE.exe');
@@ -206,10 +207,34 @@ async function configureHlaeFfmpeg(launcher = hlae) {
 function launchReplay(launcher, profile, script, settings) {
   const extra = cs2LaunchOptions(settings.launchArgs);
   const cli = `-insecure -afxDisableSteamStorage -novid ${extra.includes('-fullscreen') ? '' : '-sw'} -width ${settings.width} -height ${settings.height} ` +
-    extra.join(' ') + ' ' +
-    `+mirv_script_load "${gamePath(script)}"`;
+    extra.join(' ') + (script ? ` +mirv_script_load "${gamePath(script)}"` : '');
   return ['-noConfig', '-customLoader', '-noGui', '-autoStart', '-hookDllPath', source2Hook(launcher),
     '-programPath', cs2, '-addEnv', 'USRLOCALCSGO=' + profile, '-cmdLine', cli];
+}
+
+async function prepareCs2Profile(profile, video) {
+  const cfg = path.join(profile, 'cfg');
+  await fs.mkdir(cfg, { recursive: true });
+  if (video === undefined) return;
+  if (!validGraphicsVideo(video)) throw new Error('Invalid capture graphics config.');
+  await fs.writeFile(path.join(cfg, videoFile), video, { flag: 'wx' });
+}
+
+async function configureGraphicsSession(video, folder, signal, onRunning) {
+  const launcher = captureLauncher(false);
+  for (const file of [cs2, launcher, source2Hook(launcher)]) {
+    if (!(await fs.stat(file).catch(() => null))?.isFile()) throw new Error(`Missing capture tool: ${file}`);
+  }
+  const profile = path.join(folder, 'cs2-profile');
+  await prepareCs2Profile(profile, video);
+  await waitForCapture(launcher, launchReplay(launcher, profile, undefined, { width: 1280, height: 720 }), null, signal,
+    undefined, game => { if (game) onRunning(); });
+  const saved = await fs.readFile(path.join(profile, 'cfg', videoFile), 'utf8').catch(error => {
+    if (error.code === 'ENOENT') throw new Error('CS2 did not save video settings. Open Advanced Video, change a setting, and click Apply before quitting.');
+    throw error;
+  });
+  if (!validGraphicsVideo(saved)) throw new Error('CS2 saved an unsupported video config format.');
+  return saved;
 }
 
 async function cinematicSession(demo, settings, folder, signal, onRunning) {
@@ -222,7 +247,7 @@ async function cinematicSession(demo, settings, folder, signal, onRunning) {
   const profile = path.join(folder, 'cs2-profile');
   const script = path.join(folder, 'cinematic.js');
   const takes = path.join(folder, 'takes');
-  await fs.mkdir(profile, { recursive: true });
+  await prepareCs2Profile(profile, settings.graphicsVideo);
   const appearances = [{ name: 'Game defaults' }, ...(settings.appearances ?? [])].map(preset => {
     const visual = appearanceCommands(preset);
     const dof = depthOfFieldCommands(preset.depthOfField, preset.nearDof);
@@ -371,7 +396,7 @@ async function* renderClipSession(demo, attempts, settings, folder, signal, prog
   const frames = settings.output === 'frames';
   const script = path.join(folder, 'capture.js');
   const profile = path.join(folder, 'cs2-profile');
-  await fs.mkdir(profile, { recursive: true });
+  await prepareCs2Profile(profile, settings.graphicsVideo);
   const captures = [];
   const warmup = settings.warmup ?? 192;
   let totalDuration = 0;
@@ -632,4 +657,4 @@ async function concatenateClips(files, folder, name, signal) {
   return target;
 }
 
-module.exports = { renderClip, renderClips, finalizeClip, renderOverlay, probe, captureCommands, captureSessions, configureHlaeFfmpeg, cinematicSession, concatenateClips, hudCommands, radarCommands, killfeedCommands, deathNoticeLifetime, depthOfFieldCommands, depthOfFieldPresets, nativeHudStatus, videoCodecs };
+module.exports = { renderClip, renderClips, finalizeClip, renderOverlay, probe, captureCommands, captureSessions, configureHlaeFfmpeg, configureGraphicsSession, cinematicSession, concatenateClips, hudCommands, radarCommands, killfeedCommands, deathNoticeLifetime, depthOfFieldCommands, depthOfFieldPresets, nativeHudStatus, videoCodecs };

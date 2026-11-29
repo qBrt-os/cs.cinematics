@@ -5,7 +5,7 @@ const { execFile } = require('node:child_process');
 const { pipeline } = require('node:stream/promises');
 const { randomUUID } = require('node:crypto');
 const { parseEvent } = require('@laihoe/demoparser2');
-const { renderClips, renderOverlay, cinematicSession, concatenateClips, depthOfFieldPresets, nativeHudStatus, videoCodecs } = require('./src/render');
+const { renderClips, renderOverlay, configureGraphicsSession, cinematicSession, concatenateClips, depthOfFieldPresets, nativeHudStatus, videoCodecs } = require('./src/render');
 const { analyzeDemo, planClips, positionsAt, radarReplay, actionGapTicks } = require('./src/demo');
 const { createMapReader } = require('./src/maps');
 const { ffmpegOptions, cs2LaunchOptions, validAppearance, appearanceKeys } = require('./src/capture-options');
@@ -13,6 +13,7 @@ const { listSkyboxes, skyboxPreview, installSkybox } = require('./src/skyboxes')
 const { readAppSettings, saveAppSettings, checkTools, toolPaths, activeToolPaths } = require('./src/app-settings');
 const { sizeRenderJobs } = require('./src/render-size');
 const inputOverlay = require('./public/input-overlay');
+const { videoFile, validGraphicsName, validGraphicsVideo, readGraphicsConfigs, saveGraphicsConfig, deleteGraphicsConfig } = require('./src/graphics-config');
 
 const gameDir = path.resolve(path.dirname(activeToolPaths.cs2Path), '..', '..', 'csgo');
 const replayDir = path.join(gameDir, 'replays');
@@ -20,12 +21,23 @@ const readMap = createMapReader(gameDir);
 const projectDir = path.join(__dirname, 'projects');
 const importDir = path.join(projectDir, 'replays');
 const presetsFile = path.join(projectDir, 'clip-presets.data');
+const graphicsFile = path.join(projectDir, 'graphics-configs.data');
 const renderDir = path.join(__dirname, 'renders');
 const referenceDir = path.join(process.env.APPDATA || '', 'CS.CHRONO', 'jobs');
 const jobId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 let activeRender;
 let queuePaused = false;
 let cinematic;
+let graphics;
+
+const graphicsBusy = () => ['Starting', 'Running'].includes(graphics?.status);
+
+function graphicsVideo(name) {
+  if (!name) return undefined;
+  const video = readGraphicsConfigs(graphicsFile).get(name);
+  if (!validGraphicsVideo(video)) throw new Error(`Capture graphics config “${name}” is missing or invalid.`);
+  return video;
+}
 
 function planKills(events, steamid, before, after, group = false) {
   if (!/^\d{17}$/.test(steamid) || !Number.isInteger(before) || before < 0 ||
@@ -187,7 +199,7 @@ function validRenderSettings(settings) {
   const { width, height, fps, quality, audio, overlay = false, overlayOnly = false, warmup = 192,
     encoder = 'libx264', audioCodec = 'aac', output = 'video', overlayColor = '#ff0000',
     overlayExtra = 'dynamic', overlayKeys = [], overlayLayout = {}, overlayStyle = {}, concatenate = false, keepIntermediate = false,
-    trueView, ffmpegArgs = '', launchArgs = '', audioBitrate = 256 } = settings || {};
+    trueView, ffmpegArgs = '', launchArgs = '', audioBitrate = 256, graphicsProfile = '' } = settings || {};
   if (![width, height, fps, quality, warmup].every(Number.isInteger) || width % 2 || height % 2 ||
       width < 640 || width > 7680 || height < 360 || height > 4320 || fps < 24 || fps > 240 ||
       quality < 0 || quality > 51 || warmup < 0 || warmup > 8192 ||
@@ -198,13 +210,14 @@ function validRenderSettings(settings) {
       !/^#[0-9a-f]{6}$/i.test(overlayColor) || !['dynamic', 'always'].includes(overlayExtra) ||
       !Array.isArray(overlayKeys) || overlayKeys.some(key => !['shift', 'ctrl', 'space'].includes(key)) ||
       !inputOverlay.validLayout(overlayLayout) || !inputOverlay.validStyle(overlayStyle) ||
+      (graphicsProfile !== '' && !validGraphicsName(graphicsProfile)) ||
       [audio, overlay, overlayOnly, concatenate, keepIntermediate].some(value => typeof value !== 'boolean')) {
     throw new Error('Invalid capture settings');
   }
   ffmpegOptions(ffmpegArgs);
   cs2LaunchOptions(launchArgs);
   return { width, height, fps, quality, audio, overlay, overlayOnly, warmup, encoder, audioCodec, output,
-    overlayColor, overlayExtra, overlayKeys, overlayLayout, overlayStyle, concatenate, keepIntermediate, trueView, ffmpegArgs, launchArgs, audioBitrate };
+    overlayColor, overlayExtra, overlayKeys, overlayLayout, overlayStyle, concatenate, keepIntermediate, trueView, ffmpegArgs, launchArgs, audioBitrate, graphicsProfile };
 }
 
 function checkConcatenation(sequences, settings) {
@@ -224,10 +237,11 @@ function queueRender(input) {
     if (!nativeHud.available) throw new Error(nativeHud.reason);
   }
   checkConcatenation(project.sequences, settings);
+  const video = settings.overlayOnly ? undefined : graphicsVideo(settings.graphicsProfile);
   const id = randomUUID();
   const dir = path.join(renderDir, id);
   fs.mkdirSync(dir, { recursive: true });
-  const job = { id, createdAt: Date.now(), ...project, settings, outputs: [], status: 'Queued' };
+  const job = { id, createdAt: Date.now(), ...project, settings, graphicsVideo: video, outputs: [], status: 'Queued' };
   fs.writeFileSync(path.join(dir, 'job.json'), JSON.stringify(job, null, 2), { flag: 'wx' });
   return job;
 }
@@ -307,7 +321,8 @@ async function runRender(job, signal) {
     if (!job.settings.overlayOnly) {
       const session = path.join(dir, `capture-${randomUUID()}`);
       intermediateFiles.push(session);
-      for await (const { index, file, depth, intermediates = [] } of renderClips(job.demo, attempts, job.settings, session, signal, progress)) {
+      const settings = { ...job.settings, graphicsVideo: job.graphicsVideo };
+      for await (const { index, file, depth, intermediates = [] } of renderClips(job.demo, attempts, settings, session, signal, progress)) {
         clips.push(file);
         resultFor(index, depth ? [file, depth] : [file], 'Completed');
         intermediateFiles.push(...intermediates);
@@ -341,11 +356,15 @@ async function runRender(job, signal) {
 function startJobs(jobs, batch = false) {
   if (activeRender) throw new Error('A capture is already running');
   if (cinematic?.controller) throw new Error('Close the Cinematic session before starting the render queue.');
+  if (graphicsBusy()) throw new Error('Close CS2’s graphics editor before starting the render queue.');
   if (!jobs.length) throw new Error('No render jobs are queued');
   const controller = new AbortController();
   for (const job of jobs) {
     Object.assign(job, validProject(job), { settings: validRenderSettings(job.settings) });
     checkConcatenation(job.sequences, job.settings);
+    if (!job.settings.overlayOnly && job.settings.graphicsProfile && !validGraphicsVideo(job.graphicsVideo)) {
+      throw new Error('This job is missing its saved graphics config. Add it to the queue again.');
+    }
   }
   if (batch) queuePaused = false;
   activeRender = { id: jobs[0].id, controller, batch, pauseRequested: false };
@@ -511,14 +530,49 @@ async function request(req, res) {
     }
     if (req.method === 'GET' && url.pathname === '/api/renders') {
       const session = cinematic && { status: cinematic.status, message: cinematic.message, folder: cinematic.folder };
-      const jobs = sizeRenderJobs(getRenderJobs(), renderDir);
+      const jobs = sizeRenderJobs(getRenderJobs(), renderDir).map(({ graphicsVideo, ...job }) => job);
       const disk = fs.statfsSync(fs.existsSync(renderDir) ? renderDir : __dirname);
       return json(res, 200, { jobs, active: activeRender?.id, runningQueue: activeRender?.batch,
-        pauseRequested: activeRender?.pauseRequested, queuePaused, freeBytes: disk.bavail * disk.bsize, cinematic: session });
+        pauseRequested: activeRender?.pauseRequested, queuePaused, freeBytes: disk.bavail * disk.bsize, cinematic: session,
+        graphics, graphicsConfigs: [...readGraphicsConfigs(graphicsFile).keys()].sort((a, b) => a.localeCompare(b)) });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/graphics-configure') {
+      const { name, edit = false } = await bodyJson(req);
+      if (activeRender || cinematic?.controller || graphicsBusy()) throw new Error('A CS2 session is already in use.');
+      if (!validGraphicsName(name) || typeof edit !== 'boolean') throw new Error('Enter a config name of up to 40 characters.');
+      const configs = readGraphicsConfigs(graphicsFile);
+      if (edit && !configs.has(name)) throw new Error('Capture graphics config not found.');
+      if (!edit && configs.has(name)) throw new Error('Select the existing config to edit it.');
+      const video = edit ? graphicsVideo(name) : undefined;
+      fs.mkdirSync(renderDir, { recursive: true });
+      const folder = fs.mkdtempSync(path.join(renderDir, 'graphics-'));
+      const sessionVideo = path.join(folder, 'cs2-profile', 'cfg', videoFile);
+      const session = { name, status: 'Starting', message: 'Opening CS2.' };
+      graphics = session;
+      configureGraphicsSession(video, folder, new AbortController().signal, () => {
+        if (session.status === 'Starting') Object.assign(session, { status: 'Running',
+          message: 'In CS2, open Settings → Video → Advanced Video. Apply your changes, then quit CS2 to save the config.' });
+      }).then(saved => {
+        saveGraphicsConfig(graphicsFile, name, saved);
+        Object.assign(session, { status: 'Saved', message: `Saved “${name}”.` });
+      }).catch(error => {
+        Object.assign(session, { status: 'Failed', message: error.message });
+        if (fs.existsSync(sessionVideo)) session.message += ` Session files: ${folder}`;
+      }).finally(() => {
+        if (session.status === 'Saved' || !fs.existsSync(sessionVideo)) return removeRenderIntermediates(renderDir, [folder]).catch(console.error);
+      });
+      return json(res, 202, { name });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/graphics-delete') {
+      const { name } = await bodyJson(req);
+      if (graphicsBusy()) throw new Error('Close CS2’s graphics editor before deleting a config.');
+      deleteGraphicsConfig(graphicsFile, name);
+      graphics = { name, status: 'Deleted', message: `Deleted “${name}”.` };
+      return json(res, 200, { name });
     }
     if (req.method === 'POST' && url.pathname === '/api/cinematic-start') {
       const input = await bodyJson(req);
-      if (activeRender || cinematic?.controller) throw new Error('A CS2 session is already in use.');
+      if (activeRender || cinematic?.controller || graphicsBusy()) throw new Error('A CS2 session is already in use.');
       const demo = validDemo(input.demo);
       const settings = validRenderSettings({ ...input, quality: 18 });
       if (!Number.isInteger(input.tick) || input.tick < 0 || input.tick > 2147483647) throw new Error('Invalid Cinematic start tick.');
@@ -543,11 +597,12 @@ async function request(req, res) {
         const nativeHud = nativeHudStatus();
         if (!nativeHud.available) throw new Error(nativeHud.reason);
       }
+      const video = graphicsVideo(settings.graphicsProfile);
       const folder = path.join(renderDir, 'cinematic-' + randomUUID());
       const controller = new AbortController();
       const session = { status: 'Starting', message: 'Launching CS2 and HLAE.', folder, controller };
       cinematic = session;
-      cinematicSession(demo, { ...settings, ...normalizeClipSettings(clip), tick: input.tick,
+      cinematicSession(demo, { ...settings, ...normalizeClipSettings(clip), graphicsVideo: video, tick: input.tick,
         appearancePreset: previewSkybox ? 'Skybox preview' : appearancePreset,
         appearances, players, moments: [...new Set(moments)].sort((a, b) => a - b) },
         folder, controller.signal, () => {

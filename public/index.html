@@ -225,6 +225,7 @@
       <label>Height<input id="height" type="number" min="360" max="4320" step="2" value="1080"></label>
       <label>Frame rate<input id="fps" type="number" min="24" max="240" value="60"></label>
       <label>Quality (lower preserves detail)<input id="quality" type="number" min="0" max="51" value="18"></label>
+        <label class="stretch">Capture graphics<select id="graphicsProfile"><option value="">Game defaults</option></select></label>
       <label class="check"><input id="audio" type="checkbox" checked> Game audio</label>
       <label class="check"><input id="concatenate" type="checkbox"> Concatenate clips</label>
       </div></section>
@@ -271,6 +272,7 @@
           <small id="cinematicNativeHudStatus" class="stretch" hidden></small>
           <label id="cinematicPovField" hidden>POV player<select id="cinematicPov"></select></label>
           <label>Appearance preset<select id="cinematicAppearance"><option value="">Game defaults</option></select></label>
+          <label>Capture graphics<select id="cinematicGraphicsProfile"><option value="">Game defaults</option></select></label>
           <fieldset class="stretch"><legend>Interface</legend><div class="setting-checks">
             <label class="check"><input id="cinematicPermanentDeathNotices" type="checkbox"> Permanent death notices</label>
             <label class="check"><input id="cinematicHideAssists" type="checkbox"> Hide assists</label>
@@ -324,6 +326,16 @@
           <label>HLAE executable<input id="hlaePath" placeholder="Use bundled installation"></label>
           <div id="toolChecks" class="stack" role="status"></div>
           <small>Restart Cinematics after changing capture tool paths.</small>
+        </section>
+        <section class="stack">
+          <h3>Capture graphics</h3>
+          <div class="row">
+            <label>Config<select id="graphicsConfig"><option value="">New config</option></select></label>
+            <label id="graphicsNameField">Config name<input id="graphicsName" maxlength="40" placeholder="Editing or Low quality"></label>
+            <button type="button" id="configureGraphics" class="secondary">Configure in CS2</button>
+            <button type="button" id="deleteGraphics" class="secondary" disabled>Delete config</button>
+          </div>
+          <small id="graphicsStatus" role="status">Apply your settings in CS2’s Advanced Video menu and quit the game to save.</small>
         </section>
         <section class="stack">
           <h3>Workspace appearance</h3>
@@ -1612,6 +1624,22 @@ function savePreferences() {
   document.cookie = preferenceCookie + encodeURIComponent(JSON.stringify(preferences)) +
     '; Max-Age=31536000; Path=/; SameSite=Strict';
 }
+let graphicsNames = [];
+const graphicsSelectors = ['graphicsProfile', 'cinematicGraphicsProfile'];
+function setGraphicsSelection(input, selection, defaultLabel) {
+  input.replaceChildren();
+  option(input, '', defaultLabel);
+  for (const name of graphicsNames) option(input, name, name);
+  if (selection && !graphicsNames.includes(selection)) option(input, selection, `${selection} (unavailable)`);
+  input.value = selection;
+}
+for (const id of graphicsSelectors) {
+  const input = $(id);
+  const saved = typeof savedPreferences[id] === 'string' ? savedPreferences[id] : '';
+  if (saved) preferences[id] = saved;
+  setGraphicsSelection(input, saved, 'Game defaults');
+  input.onchange = () => { preferences[id] = input.value; savePreferences(); };
+}
 for (const id of preferenceControls) {
   const input = $(id);
   const saved = savedPreferences[id];
@@ -1712,6 +1740,7 @@ function readRenderSettings() {
   settings.overlayKeys = selected('overlayKeys');
   settings.overlayLayout = overlayLayout;
   settings.overlayStyle = readOverlayStyle();
+  settings.graphicsProfile = $('graphicsProfile').value;
   return settings;
 }
 
@@ -1725,6 +1754,7 @@ function applyRenderSettings(settings = {}) {
   for (const input of $('overlayKeys').querySelectorAll('input')) input.checked = settings.overlayKeys?.includes(input.value) ?? false;
   overlayLayout = inputOverlay.validLayout(settings.overlayLayout) ? settings.overlayLayout : {};
   applyOverlayStyle(settings);
+  setGraphicsSelection($('graphicsProfile'), settings.graphicsProfile || '', 'Game defaults');
   updateOverlayPreview();
 }
 
@@ -1878,14 +1908,55 @@ updateOverlayPreview();
 
 let lastSession;
 let activeCapture;
+let graphicsSession;
+let graphicsRequest = false;
 let cinematicRequest = false;
+const graphicsBusy = () => ['Starting', 'Running'].includes(graphicsSession?.status);
+const cinematicBusy = () => ['Starting', 'Running', 'Closing'].includes(lastSession?.status);
+function refreshGraphicsControls() {
+  const busy = graphicsBusy() || graphicsRequest;
+  $('graphicsConfig').disabled = busy;
+  $('graphicsName').disabled = busy;
+  $('graphicsNameField').hidden = Boolean($('graphicsConfig').value);
+  $('configureGraphics').disabled = busy || cinematicBusy() || Boolean(activeCapture);
+  $('deleteGraphics').disabled = busy || !graphicsNames.includes($('graphicsConfig').value);
+}
+$('graphicsConfig').onchange = refreshGraphicsControls;
+$('configureGraphics').onclick = async () => {
+  const existing = $('graphicsConfig').value;
+  const name = existing || $('graphicsName').value.trim();
+  if (!name) { $('graphicsStatus').textContent = 'Enter a graphics config name.'; $('graphicsName').focus(); return; }
+  graphicsRequest = true;
+  refreshGraphicsControls();
+  try {
+    await post('/api/graphics-configure', { name, edit: Boolean(existing) });
+    await refreshRenders();
+  } catch (error) { $('graphicsStatus').textContent = error.message; }
+  finally { graphicsRequest = false; refreshGraphicsControls(); }
+};
+$('deleteGraphics').onclick = async () => {
+  const name = $('graphicsConfig').value;
+  if (!name || !confirm(`Delete “${name}” from saved capture graphics configs? Queued jobs keep their copy.`)) return;
+  graphicsRequest = true;
+  refreshGraphicsControls();
+  try {
+    await post('/api/graphics-delete', { name });
+    $('graphicsConfig').value = '';
+    for (const id of graphicsSelectors) {
+      if ($(id).value === name) $(id).value = '';
+      if (preferences[id] === name) delete preferences[id];
+    }
+    savePreferences();
+    await refreshRenders();
+  } catch (error) { $('graphicsStatus').textContent = error.message; }
+  finally { graphicsRequest = false; refreshGraphicsControls(); }
+};
 function refreshCinematic() {
   const status = lastSession?.status;
-  const busy = ['Starting', 'Running', 'Closing'].includes(status);
   const nativeMode = $('cinematicHud').value === 'native';
   $('cinematicPovField').hidden = !current;
   $('cinematicRadarField').hidden = !nativeMode;
-  $('openCinematic').disabled = !current || busy || Boolean(activeCapture) || cinematicRequest ||
+  $('openCinematic').disabled = !current || cinematicBusy() || graphicsBusy() || Boolean(activeCapture) || cinematicRequest ||
     (nativeMode && (!nativeHud.available || !$('cinematicPov').value));
   $('closeCinematic').disabled = status !== 'Running' || cinematicRequest;
   $('openCinematicFolder').disabled = !lastSession?.folder;
@@ -1911,6 +1982,7 @@ function startCinematic(previewSkybox) {
   fps: Number($('cinematicFps').value), tick: Number($('cinematicTick').value), audio: $('cinematicAudio').checked,
   hudMode: $('cinematicHud').value, povSteamId: $('cinematicPov').value || undefined,
   trueView: $('trueView').value === '' ? undefined : Number($('trueView').value), launchArgs: $('launchArgs').value,
+  graphicsProfile: $('cinematicGraphicsProfile').value,
   appearancePreset: $('cinematicAppearance').value, previewSkybox,
   players: current.players.map(player => player.steamid).filter(id => /^\d{17}$/.test(id)),
   moments: [...current.deaths, ...current.grenades].map(event => event.tick).slice(0, 10000),
@@ -1951,11 +2023,27 @@ function diskLabel(bytes) {
   return `${Number((bytes / units[0]).toPrecision(3))} ${units[1]}`;
 }
 async function refreshRenders() {
-  const { jobs, active, runningQueue, pauseRequested, queuePaused, freeBytes, cinematic } = await api('/api/renders');
+  const { jobs, active, runningQueue, pauseRequested, queuePaused, freeBytes, cinematic, graphics, graphicsConfigs = [] } = await api('/api/renders');
   lastSession = cinematic;
   activeCapture = active;
+  const editorChanged = JSON.stringify(graphicsSession) !== JSON.stringify(graphics);
+  graphicsSession = graphics;
+  if (JSON.stringify(graphicsNames) !== JSON.stringify(graphicsConfigs)) {
+    graphicsNames = graphicsConfigs;
+    for (const id of graphicsSelectors) setGraphicsSelection($(id), $(id).value, 'Game defaults');
+    const selectedConfig = $('graphicsConfig').value;
+    setGraphicsSelection($('graphicsConfig'), graphicsNames.includes(selectedConfig) ? selectedConfig : '', 'New config');
+  }
+  if (editorChanged && graphics) {
+    $('graphicsStatus').textContent = graphics.message;
+    if (graphics.status === 'Saved') {
+      $('graphicsConfig').value = graphics.name;
+      $('graphicsName').value = '';
+    }
+  }
+  refreshGraphicsControls();
   refreshCinematic();
-  const sessionBusy = ['Starting', 'Running', 'Closing'].includes(cinematic?.status);
+  const sessionBusy = cinematicBusy() || graphicsBusy();
   $('renderDisk').textContent = Number.isFinite(freeBytes) ? `${diskLabel(freeBytes)} free on the render drive` : '';
   const snapshot = JSON.stringify([jobs, active, sessionBusy, runningQueue, pauseRequested, queuePaused]);
   if (lastJobs === snapshot) return;
@@ -1972,7 +2060,8 @@ async function refreshRenders() {
     const row = $('renders').insertRow();
     const type = job.settings.overlayOnly ? 'Overlay' : job.settings.output === 'frames' ? 'Image sequence' : 'Video';
     const saved = job.savedBytes && job.id !== active ? ` · ${diskLabel(job.savedBytes)} saved` : '';
-    row.insertCell().textContent = `${type} · ${job.sequences.length} ${job.sequences.length === 1 ? 'clip' : 'clips'}${saved}`;
+    const config = !job.settings.overlayOnly && job.settings.graphicsProfile ? ` · ${job.settings.graphicsProfile}` : '';
+    row.insertCell().textContent = `${type} · ${job.sequences.length} ${job.sequences.length === 1 ? 'clip' : 'clips'}${config}${saved}`;
     const status = job.status === 'Running' && job.id !== active ? 'Interrupted' : job.status;
     row.insertCell().textContent = [status, job.message].filter(Boolean).join(' · ');
     const output = row.insertCell();

@@ -24,6 +24,16 @@ The queue shows the measured size of saved exports and the available space on th
 
 Failed MP4 attempts report the failing stage and keep FFmpeg's log if the encoder started.
 
+## Capture graphics configs
+
+1. Open **Settings → Capture graphics**. Choose **New config** and enter a name such as `Editing` or `Low quality`, or select an existing config to edit.
+2. Click **Configure in CS2**. In the separate CS2 window, open **Settings → Video → Advanced Video**, adjust the graphics, click **Apply**, and quit CS2.
+3. Select the saved config under **Capture graphics** in **Video generator** or **Cinematic**. **Game defaults** lets CS2 initialize the settings for that session.
+
+Configs are stored locally in `projects/graphics-configs.data`. Cinematics copies the selected config into an isolated CS2 session. The app’s width, height, and frame rate still control the capture. Queued jobs keep a copy of the config they were added with.
+
+To delete a saved config, select it under **Settings → Capture graphics** and click **Delete config**. Queued jobs retain their saved copy.
+
 ## HUD, audio, and appearance
 
 **Demo HUD** uses the standard CS2 replay layout. **Native player HUD** adds the optional pinned HLAE fork and can hide the radar. [HUD compatibility](setup.md#native-player-hud)
