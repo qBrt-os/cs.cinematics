@@ -185,4 +185,4 @@ function radarReplay(demo, tick, start = Math.max(0, tick - 3 * 64), end = Math.
   return { frames: [...frames], events };
 }
 
-module.exports = { analyzeDemo, attachUtilityTargets, mergeCloseClips, planClips, positionsAt, radarReplay, actionGapTicks };
+module.exports = { analyzeDemo, attachUtilityTargets, demoDuration, mergeCloseClips, planClips, positionsAt, radarReplay, actionGapTicks };

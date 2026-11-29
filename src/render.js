@@ -195,6 +195,16 @@ async function probe(file, signal) {
   return JSON.parse(await run(ffprobe, ['-v', 'error', '-show_streams', '-of', 'json', file], { signal, timeout: 15000 }));
 }
 
+async function waitForVideo(file, signal) {
+  // The capture process and encoder can end on different threads.
+  const readyUntil = Date.now() + 15000;
+  do {
+    const video = await probe(file, signal).then(data => data.streams.find(stream => stream.codec_type === 'video'), () => null);
+    if (video) return video;
+    await wait(500, undefined, { signal });
+  } while (Date.now() < readyUntil);
+}
+
 async function configureHlaeFfmpeg(launcher = hlae) {
   if (launcher !== localHlae && launcher !== povHlae) return;
   // Keep the FFmpeg reference inside the workspace's portable HLAE installation.
@@ -268,17 +278,18 @@ async function cinematicSession(demo, settings, folder, signal, onRunning) {
     'bind F2 "cinematics_editor appearance"',
     'bind F3 "cinematics_editor player"',
     'bind F4 "cinematics_editor toggle"',
-    'bind F5 "mirv_campath add"',
-    'bind F6 "mirv_input end; mirv_campath enabled 1"',
+    'bind F5 "cinematics_editor add"',
+    'bind F6 "cinematics_editor togglePath"',
     'bind F7 "cinematics_editor record"',
     'bind F8 "cinematics_editor stop"',
-    'bind F9 "mirv_campath enabled 0; mirv_input camera"',
+    'bind F9 "cinematics_editor free"',
     'bind F10 "cinematics_editor previous"',
     'bind F11 "cinematics_editor next"',
     'bind F12 "cinematics_editor status"',
     `playdemo "${gamePath(demo)}"`,
   ];
   const data = `const cinematic = ${JSON.stringify({ tick: settings.tick, commands, nativeHud,
+    durationTicks: settings.durationTicks, pathFile: gamePath(settings.pathFile), socketUrl: settings.socketUrl,
     povSteamId: settings.povSteamId, hud: hudCommands(settings), appearances,
     preset: Math.max(0, appearances.findIndex(preset => preset.name === settings.appearancePreset)),
     players: settings.players ?? [], moments: settings.moments ?? [],
@@ -287,6 +298,18 @@ async function cinematicSession(demo, settings, folder, signal, onRunning) {
   await waitForCapture(launcher, launchReplay(launcher, profile, script, settings), null, signal, null, game => {
     if (game) onRunning();
   }, takes);
+}
+
+async function finalizeCinematicTake(folder, index, settings) {
+  const number = String(index).padStart(4, '0');
+  const take = path.join(folder, 'takes', `take${number}`);
+  const video = path.join(take, 'cinematic', 'video.mp4');
+  if (!await waitForVideo(video)) throw new Error('HLAE did not produce a readable MP4. Check the raw take folder.');
+  const audio = settings.audio ? path.join(take, 'audio.wav') : undefined;
+  if (audio && !existsSync(audio)) throw new Error('Game audio was missing. The raw video was kept.');
+  return finalizeClip(video, audio, path.join(folder, `take-${number}.mp4`), {
+    ...settings, encoder: 'libx264', padAudio: true,
+  });
 }
 
 function videoEncoderArgs(encoder, quality) {
@@ -510,14 +533,7 @@ async function finalizeCapturedClip({ sequence, folder, raw, rawVideo, duration 
     }
     return { file: raw, depth };
   }
-  // The loader can exit before the encoder has written the MP4 index.
-  const readyUntil = Date.now() + 15000;
-  let video;
-  do {
-    video = await probe(rawVideo, signal).then(data => data.streams.find(stream => stream.codec_type === 'video'), () => null);
-    if (video) break;
-    await wait(500, undefined, { signal });
-  } while (Date.now() < readyUntil);
+  const video = await waitForVideo(rawVideo, signal);
   if (!video) {
     const names = await fs.readdir(reportsFolder);
     let log = '';
@@ -555,7 +571,8 @@ async function finalizeClip(rawVideo, audioFile, target, settings, signal) {
   const output = ['-map', '0:v:0', '-c:v', 'copy'];
   if (audioFile) {
     input.push('-i', audioFile);
-    output.push('-map', '1:a:0', '-c:a', settings.audioCodec || 'aac', '-b:a', `${settings.audioBitrate ?? 256}k`, '-shortest');
+    output.push('-map', '1:a:0', '-c:a', settings.audioCodec || 'aac', '-b:a', `${settings.audioBitrate ?? 256}k`,
+      ...(settings.padAudio ? ['-af', 'apad'] : []), '-shortest');
   }
   await run(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-nostdin', '-n', ...input, ...output,
     '-movflags', '+faststart', temp], { signal, timeout: 120000 });
@@ -657,4 +674,4 @@ async function concatenateClips(files, folder, name, signal) {
   return target;
 }
 
-module.exports = { renderClip, renderClips, finalizeClip, renderOverlay, probe, captureCommands, captureSessions, configureHlaeFfmpeg, configureGraphicsSession, cinematicSession, concatenateClips, hudCommands, radarCommands, killfeedCommands, deathNoticeLifetime, depthOfFieldCommands, depthOfFieldPresets, nativeHudStatus, videoCodecs };
+module.exports = { renderClip, renderClips, finalizeClip, renderOverlay, probe, captureCommands, captureSessions, configureHlaeFfmpeg, configureGraphicsSession, cinematicSession, finalizeCinematicTake, concatenateClips, hudCommands, radarCommands, killfeedCommands, deathNoticeLifetime, depthOfFieldCommands, depthOfFieldPresets, nativeHudStatus, videoCodecs };

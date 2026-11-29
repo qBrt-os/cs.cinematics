@@ -152,6 +152,26 @@
   #groupDialog > .row:last-child, #clipDialog > .row:last-child { margin-top: 14px }
   .command-list { display: grid; grid-template-columns: max-content 1fr; gap: 8px 14px; align-items: center; margin: 0 }
   .command-list dd { margin: 0 }
+  .cine-layout { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(240px, 1fr); gap: 14px; align-items: start }
+  .cine-controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center }
+  .cine-controls button, .cine-controls select { min-height: 32px; padding: 4px 9px }
+  .cine-controls button[aria-pressed=true] { border-color: var(--accent); color: var(--accent) }
+  .cine-controls output { margin-left: auto; font-variant-numeric: tabular-nums }
+  .cine-ruler { position: relative; height: 50px; margin: 0 12px; border-block: 1px solid var(--border);
+    background: repeating-linear-gradient(90deg, var(--line) 0 1px, transparent 1px 5%) }
+  .cine-ruler button { z-index: 1; position: absolute; top: 14px; translate: -50% 0; width: 24px;
+    height: 24px; min-height: 0; padding: 0; border-radius: 5px; font-size: 11px }
+  .cine-ruler button[aria-pressed=true] { border-color: var(--accent); color: var(--accent) }
+  .cine-shot, .cine-playhead { position: absolute; pointer-events: none }
+  .cine-shot { top: 19px; height: 14px; background: var(--selected); border-block: 1px solid var(--border) }
+  .cine-playhead { inset-block: 0; width: 2px; background: var(--accent) }
+  .cine-timeline { background: var(--inset); padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line) }
+  .cine-timeline input[type=range] { width: 100%; accent-color: var(--accent); min-height: 25px; margin: 4px 0 0 }
+  .cine-scale { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; margin-inline: 10px }
+  #cinePose { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px }
+  #cinePose input { min-height: 32px; width: 100%; padding: 4px 6px }
+  #cineSource, #cineFeedback { overflow-wrap: anywhere }
+  @media(max-width: 1100px) { .cine-layout { grid-template-columns: minmax(0, 1fr) } }
   code { overflow-wrap: anywhere }
   @media(max-width: 980px) { .split { grid-template-columns: 1fr } }
   @media(max-width: 768px) { .topbar { align-items: flex-start; flex-direction: column; gap: 8px } .workspace, .render-columns { grid-template-columns: minmax(0, 1fr) } .library { position: static } main { padding-top: 16px } }
@@ -258,19 +278,95 @@
     </div>
 
     <div class="screen" id="cinematicScreen" hidden>
-      <section class="row actions">
-        <h2>Cinematic</h2>
-        <div class="row"><button id="openCinematic" disabled>Open editor</button><button id="closeCinematic" class="secondary" disabled>Close session</button></div>
+      <section class="stack">
+        <div class="row actions">
+          <h2>Cinematic</h2>
+          <div class="cine-controls"><button id="openCinematic" disabled>Open editor</button><button id="closeCinematic" class="secondary" disabled>Close session</button>
+            <button id="openCinematicFolder" class="secondary" disabled>Open output folder</button></div>
+        </div>
+        <div class="meta"><strong id="cinematicStatus">Editor is closed</strong><span id="cineSource"></span></div>
+        <small id="cinematicMessage">Import a demo to start a session.</small>
+        <small id="cineTakeStatus" hidden></small>
+        <small id="cineFeedback" role="status" hidden></small>
       </section>
-      <div class="render-columns">
-        <section><h3>Session setup</h3><div class="field-grid">
+      <div class="cine-layout">
+        <section class="stack">
+          <div class="row actions"><h3>Camera timeline</h3><label>View<select id="cineFit"><option value="near">Around playhead</option><option value="demo">Full demo</option><option value="path">Camera path</option></select></label></div>
+          <div class="cine-timeline">
+            <div class="cine-scale" id="cineScale"></div>
+            <div class="cine-ruler" aria-label="Camera keyframes">
+              <div id="cineShot" class="cine-shot" hidden></div><div id="cinePlayhead" class="cine-playhead"></div><div id="cineMarkers"></div>
+            </div>
+            <input id="cineScrub" type="range" min="0" max="1920" step="1" value="0" aria-label="Seek demo">
+          </div>
+          <div class="cine-controls">
+            <button id="cineBack" class="secondary" type="button" aria-label="Seek back three seconds">−3s</button>
+            <button id="cinePlay" class="secondary" type="button" data-cine-command="play">Play</button>
+            <button id="cineForward" class="secondary" type="button" aria-label="Seek forward three seconds">+3s</button>
+            <select id="cineSpeed" aria-label="Playback speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+            <output id="cineTime">0:00.000</output>
+          </div>
+          <div class="cine-controls">
+            <button class="secondary" data-cine-command="free">Free camera</button>
+            <button id="cinePlayerView" class="secondary">Player POV</button>
+            <button class="secondary" data-cine-command="togglePath">Follow path</button>
+            <button id="cineGuides" class="secondary">Show guides</button>
+          </div>
+          <div class="cine-controls">
+            <button data-cine-command="add">Add keyframe</button>
+            <button id="cineUndo" class="secondary" data-cine-command="undo">Undo</button>
+            <button id="cineRedo" class="secondary" data-cine-command="redo">Redo</button>
+            <select id="cineInterpolation" aria-label="Path interpolation"><option value="linear">Linear</option><option value="smooth">Smooth</option></select>
+          </div>
+          <small id="cineRange">Add two keyframes to preview or record a shot.</small>
+          <div class="cine-controls">
+            <button class="secondary" data-cine-command="preview">Preview shot</button>
+            <button data-cine-command="render">Record shot</button>
+            <button class="secondary" data-cine-command="record">Record manually</button>
+            <button class="secondary" data-cine-command="stop">Stop</button>
+          </div>
+        </section>
+        <div class="stack">
+          <section class="stack">
+            <h3>Replay moments</h3>
+            <label>Player<select id="cinematicPov"></select></label>
+            <label>Event type<select id="cineMomentType"><option value="kills">Kills</option><option value="deaths">Deaths</option><option value="grenades">Utility</option></select></label>
+            <label>Moment<select id="cineMoment"></select></label>
+            <div class="cine-controls"><button id="cineGoToMoment" class="secondary">Go to moment</button></div>
+          </section>
+          <section class="stack">
+            <h3>Keyframe</h3>
+            <label>Select keyframe<select id="cineKey"></select></label>
+            <div id="cinePose" hidden>
+              <label>Tick<input data-cine-pose="tick" type="number" min="0" step="1"></label>
+              <label>FOV<input data-cine-pose="fov" type="number" min="1" max="179" step="any"></label>
+              <span></span>
+              <label>X<input data-cine-pose="x" type="number" step="any"></label>
+              <label>Y<input data-cine-pose="y" type="number" step="any"></label>
+              <label>Z<input data-cine-pose="z" type="number" step="any"></label>
+              <label>Pitch<input data-cine-pose="pitch" type="number" step="any"></label>
+              <label>Yaw<input data-cine-pose="yaw" type="number" step="any"></label>
+              <label>Roll<input data-cine-pose="roll" type="number" step="any"></label>
+            </div>
+            <div class="cine-controls">
+              <button id="cineGoToKey" class="secondary">Go to key</button>
+              <button id="cineApplyKey" class="secondary">Apply</button>
+              <button id="cineRemoveKey" class="secondary">Delete</button>
+            </div>
+            <div class="cine-controls">
+              <button class="secondary" data-cine-command="save">Save XML</button>
+              <button id="cineUsePath" class="secondary">Use in video generator</button>
+            </div>
+          </section>
+        </div>
+      </div>
+      <section><details><summary>Session settings</summary><div class="field-grid">
           <label>Width<input id="cinematicWidth" type="number" min="640" max="7680" step="2" value="1920"></label>
           <label>Height<input id="cinematicHeight" type="number" min="360" max="4320" step="2" value="1080"></label>
           <label>Frame rate<input id="cinematicFps" type="number" min="24" max="240" value="60"></label>
           <label>Start tick<input id="cinematicTick" type="number" min="0" max="2147483647" step="1" value="0"></label>
           <label>HUD<select id="cinematicHud" aria-describedby="cinematicNativeHudStatus"><option value="demo">Demo HUD</option><option value="native" disabled>Native player HUD</option><option value="notices">Death notices only</option></select></label>
           <small id="cinematicNativeHudStatus" class="stretch" hidden></small>
-          <label id="cinematicPovField" hidden>POV player<select id="cinematicPov"></select></label>
           <label>Appearance preset<select id="cinematicAppearance"><option value="">Game defaults</option></select></label>
           <label>Capture graphics<select id="cinematicGraphicsProfile"><option value="">Game defaults</option></select></label>
           <fieldset class="stretch"><legend>Interface</legend><div class="setting-checks">
@@ -285,28 +381,21 @@
             <label class="check"><input id="cinematicMuteVoiceChat" type="checkbox"> Mute voice chat</label>
             <label class="check"><input id="cinematicMuteGameCallouts" type="checkbox"> Mute radio</label>
           </div></fieldset>
-        </div></section>
-        <section class="stack"><h3>Session status</h3>
-          <strong id="cinematicStatus">Editor is closed</strong><span id="cinematicMessage" class="muted">Import a demo to start a session.</span>
-          <div class="row"><button id="openCinematicFolder" class="secondary" disabled>Open output folder</button></div>
-        </section>
-      </div>
-      <section class="stack">
-        <h3>Camera and recording in CS2</h3>
+      </div></details></section>
+      <section><details><summary>CS2 shortcuts</summary>
         <dl class="command-list">
           <dt><kbd>F2</kbd></dt><dd>Cycle appearance presets</dd>
           <dt><kbd>F3</kbd></dt><dd>Switch to the next player POV</dd>
           <dt><kbd>F4</kbd></dt><dd>Pause or resume the demo</dd>
           <dt><kbd>F5</kbd></dt><dd>Add a camera keyframe at the current demo time</dd>
-          <dt><kbd>F6</kbd></dt><dd>Enable the path once you have at least four keyframes</dd>
+          <dt><kbd>F6</kbd></dt><dd>Toggle following the current camera path</dd>
           <dt><kbd>F7</kbd></dt><dd>Start recording and resume playback</dd>
           <dt><kbd>F8</kbd></dt><dd>Finish recording</dd>
           <dt><kbd>F9</kbd></dt><dd>Open free camera controls</dd>
           <dt><kbd>F10</kbd> / <kbd>F11</kbd></dt><dd>Go to the previous or next replay moment</dd>
           <dt><kbd>F12</kbd></dt><dd>Print playback and recording status in the CS2 console</dd>
         </dl>
-        <small>Resume demo playback to record. Save a path with <code>mirv_campath save "C:/path/to/camera.xml"</code> in the CS2 console.</small>
-      </section>
+      </details></section>
     </div>
 
     <div class="screen" id="queueScreen" hidden>
@@ -718,6 +807,7 @@ function renderPlayer() {
     button.onclick = () => {
       playerId = entry.steamid;
       $('cinematicPov').value = playerId;
+      renderCinematicMoments();
       renderPlayer();
       [...$('roster').children].find(item => item.getAttribute('aria-pressed') === 'true')?.focus();
     };
@@ -1256,6 +1346,7 @@ async function analyze() {
       if (/^\d{17}$/.test(player.steamid)) option($('cinematicPov'), player.steamid, player.name);
     }
     $('cinematicPov').value = playerId;
+    renderCinematicMoments();
     $('cinematicKillfeed').replaceChildren(killfeedPicker());
     $('cinematicKillfeed').hidden = false;
     $('cinematicTick').value = '0';
@@ -1952,25 +2043,286 @@ $('deleteGraphics').onclick = async () => {
   } catch (error) { $('graphicsStatus').textContent = error.message; }
   finally { graphicsRequest = false; refreshGraphicsControls(); }
 };
-function refreshCinematic() {
-  const status = lastSession?.status;
-  const nativeMode = $('cinematicHud').value === 'native';
-  $('cinematicPovField').hidden = !current;
-  $('cinematicRadarField').hidden = !nativeMode;
-  $('openCinematic').disabled = !current || cinematicBusy() || graphicsBusy() || Boolean(activeCapture) || cinematicRequest ||
-    (nativeMode && (!nativeHud.available || !$('cinematicPov').value));
-  $('closeCinematic').disabled = status !== 'Running' || cinematicRequest;
-  $('openCinematicFolder').disabled = !lastSession?.folder;
-  $('cinematicStatus').textContent = status || 'Editor is closed';
-  $('cinematicMessage').textContent = lastSession?.message ||
-    (current ? 'Open the editor to launch your replay.' : 'Import a demo to start a session.');
+let liveCinematic;
+let cineCommandPending = false;
+let cineCommandVersion = 0;
+let cineReadPending = false;
+let cineCenter = 0;
+let cineScrubbing = false;
+let cineKeyIndex = -1;
+let cineKeySignature;
+let cinePoseSignature;
+const cinePoseInputs = [...$('cinePose').querySelectorAll('input')];
+const cineButtons = [...document.querySelectorAll('[data-cine-command]')];
+const cineIsOpen = session => ['Starting', 'Running', 'Closing'].includes(session?.status);
+const cineTimeLabel = tick => clockLabel(tick / 64) + '.' + String(Math.floor((tick % 64) * 1000 / 64)).padStart(3, '0');
+const cineDuration = () => (cineIsOpen(liveCinematic) ? liveCinematic.durationTicks : current?.durationTicks) || 2147483647;
+const cineTick = () => (cineIsOpen(liveCinematic) ? liveCinematic.editor?.tick : undefined) ??
+  Math.max(0, Number($('cinematicTick').value) || 0);
+
+function renderCinematicMoments() {
+  const menu = $('cineMoment');
+  const selection = menu.value;
+  menu.replaceChildren();
+  const id = $('cinematicPov').value;
+  const type = $('cineMomentType').value;
+  const events = (type === 'grenades' ? current?.grenades : current?.deaths) || [];
+  const groups = new Map();
+  for (const event of events) {
+    if (type === 'kills' ? event.attacker_steamid !== id || event.user_steamid === id : event.user_steamid !== id) continue;
+    const round = event.total_rounds_played;
+    if (!groups.has(round)) {
+      const group = document.createElement('optgroup');
+      group.label = Number.isInteger(round) ? `Round ${round + 1}` : 'Other moments';
+      groups.set(round, group);
+      menu.append(group);
+    }
+    const other = type === 'kills' ? event.user_name : type === 'deaths' ? event.attacker_name || 'World' : event.targets?.[0]?.name;
+    option(groups.get(round), String(event.tick), [cineTimeLabel(event.tick), event.weapon, other].filter(Boolean).join(' · '));
+  }
+  if ([...menu.options].some(item => item.value === selection)) menu.value = selection;
+  if (!menu.options.length) option(menu, '', 'No matching moments');
 }
+
+function renderCinematicTimeline(editor, canSeek) {
+  const keys = editor?.keys || [];
+  const tick = cineTick();
+  const knownEnd = cineDuration();
+  const showPath = $('cineFit').value === 'path' && keys.length;
+  const showDemo = $('cineFit').value === 'demo' && knownEnd < 2147483647;
+  const [first, last] = [keys[0]?.tick, keys.at(-1)?.tick];
+  if (!cineScrubbing && (tick < cineCenter - 960 || tick > cineCenter + 960)) cineCenter = tick;
+  const start = showPath ? Math.max(0, first - 64) : showDemo ? 0 : Math.max(0, cineCenter - 960);
+  const end = Math.max(start + 1, Math.min(knownEnd, showPath ? last + 64 : showDemo ? knownEnd : start + 1920));
+  const percent = at => 100 * Math.max(0, Math.min(1, (at - start) / (end - start)));
+  const slider = $('cineScrub');
+  slider.disabled = !canSeek;
+  if (!cineScrubbing) {
+    slider.min = start;
+    slider.max = end;
+    slider.value = tick;
+  }
+  const shownTick = cineScrubbing ? Number(slider.value) : tick;
+  slider.setAttribute('aria-valuetext', cineTimeLabel(shownTick));
+  $('cineTime').textContent = cineTimeLabel(shownTick);
+  $('cinePlayhead').style.left = percent(shownTick) + '%';
+  $('cineShot').hidden = keys.length < 2 || last < start || first > end;
+  if (!$('cineShot').hidden) {
+    $('cineShot').style.left = percent(first) + '%';
+    $('cineShot').style.width = percent(last) - percent(first) + '%';
+  }
+  const signature = JSON.stringify([start, end, keys.map(key => [key.tick, key.time]), liveCinematic?.id]);
+  if (cineKeySignature !== signature) {
+    cineKeySignature = signature;
+    $('cineScale').replaceChildren();
+    for (let index = 0; index <= 4; index++) {
+      const label = document.createElement('span');
+      label.textContent = clockLabel((start + (end - start) * index / 4) / 64);
+      $('cineScale').append(label);
+    }
+    $('cineKey').replaceChildren();
+    $('cineMarkers').replaceChildren();
+    if (!keys.length) option($('cineKey'), '-1', 'No keyframes');
+    keys.forEach((key, index) => {
+      const label = `Key ${index + 1} · ${cineTimeLabel(key.tick)}`;
+      option($('cineKey'), String(index), label);
+      if (key.tick < start || key.tick > end) return;
+      const marker = document.createElement('button');
+      marker.type = 'button';
+      marker.className = 'secondary';
+      marker.dataset.index = index;
+      marker.textContent = index + 1;
+      marker.setAttribute('aria-label', label);
+      marker.style.left = percent(key.tick) + '%';
+      marker.onclick = () => selectCinematicKey(index);
+      $('cineMarkers').append(marker);
+    });
+  }
+  if (keys.length && cineKeyIndex < 0) cineKeyIndex = 0;
+  if (cineKeyIndex >= keys.length) cineKeyIndex = keys.length - 1;
+  $('cineKey').value = String(cineKeyIndex);
+  for (const marker of $('cineMarkers').children) marker.setAttribute('aria-pressed', Number(marker.dataset.index) === cineKeyIndex);
+}
+
+function selectCinematicKey(index) {
+  cineKeyIndex = index;
+  cinePoseSignature = undefined;
+  refreshCinematic();
+}
+
+function refreshCinematic() {
+  const session = liveCinematic?.status ? liveCinematic : lastSession;
+  const status = session?.status;
+  const editor = liveCinematic?.editor;
+  const keys = editor?.keys || [];
+  const recording = Boolean(editor?.recording || editor?.playback === 'render');
+  const active = Boolean(editor?.recording || editor?.playback || editor?.phase === 'preparing');
+  const connected = status === 'Running' && liveCinematic?.connected && Boolean(editor);
+  const ready = connected && editor.phase === 'ready' && !active && !cineCommandPending;
+  const hasPath = keys.length >= (editor?.interpolation === 'smooth' ? 4 : 2) && keys.at(-1).tick > keys[0].tick;
+  const sameDemo = current && (!cineIsOpen(session) || !session.demo || session.demo === current.demo);
+  const nativeMode = $('cinematicHud').value === 'native';
+  $('cinematicRadarField').hidden = !nativeMode;
+  $('openCinematic').disabled = !current || cineIsOpen(session) || cinematicBusy() || graphicsBusy() || Boolean(activeCapture) || cinematicRequest ||
+    (nativeMode && (!nativeHud.available || !$('cinematicPov').value));
+  $('closeCinematic').disabled = status !== 'Running' || recording || cinematicRequest || cineCommandPending;
+  $('openCinematicFolder').disabled = !session?.folder;
+  $('cinematicStatus').textContent = connected && recording ? 'Recording' : connected && editor?.playback === 'preview' ? 'Previewing shot' :
+    connected && editor.phase === 'ready' ? (editor.paused ? 'Paused' : 'Playing') : status || 'Editor is closed';
+  $('cineSource').textContent = session?.demo && cineIsOpen(session) ? fileName(session.demo) : current ? fileName(current.demo) : '';
+  $('cinematicMessage').textContent = connected ? editor.message || 'Position the camera in CS2. Use this page to edit the shot.' :
+    session?.message || (current ? 'Open the editor to launch CS2 at the selected start tick.' : 'Import a demo to start a session.');
+  const outputs = session?.outputs || [];
+  const takeStatus = session?.takeErrors?.at(-1) || (session?.finalizing ? 'Finishing the MP4…' :
+    outputs.length ? `${outputs.length} ${outputs.length === 1 ? 'take' : 'takes'} saved · ${fileName(outputs.at(-1))}` : '');
+  const takes = $('cineTakeStatus');
+  takes.textContent = takeStatus;
+  takes.hidden = !takeStatus;
+  const canSeek = Boolean((sameDemo && !cineIsOpen(session)) || ready);
+  for (const id of ['cineBack', 'cineForward']) $(id).disabled = !canSeek;
+  $('cineFit').options[2].disabled = !keys.length;
+  $('cineFit').options[1].disabled = cineDuration() >= 2147483647;
+  renderCinematicTimeline(editor, canSeek);
+  $('cinePlay').textContent = editor && !editor.paused ? 'Pause' : 'Play';
+  $('cineSpeed').value = String(editor?.speed || 1);
+  $('cineSpeed').disabled = !ready;
+  $('cineInterpolation').value = editor?.interpolation || 'linear';
+  $('cineInterpolation').disabled = !ready;
+  $('cineGuides').setAttribute('aria-pressed', Boolean(editor?.guides));
+  $('cineGuides').disabled = !ready;
+  $('cinePlayerView').setAttribute('aria-pressed', editor?.mode === 'pov');
+  $('cinePlayerView').disabled = !ready || !sameDemo || !$('cinematicPov').value;
+  $('cinematicPov').disabled = !sameDemo;
+  $('cineMomentType').disabled = !sameDemo;
+  $('cineMoment').disabled = !sameDemo || !$('cineMoment').value;
+  $('cineGoToMoment').disabled = !sameDemo || !$('cineMoment').value || (cineIsOpen(session) && !ready);
+  for (const button of cineButtons) {
+    const command = button.dataset.cineCommand;
+    button.disabled = command === 'stop' ? !connected || !active || cineCommandPending :
+      !ready || (['togglePath', 'preview', 'render'].includes(command) && !hasPath) ||
+      (command === 'save' && !keys.length) || (command === 'add' && !editor?.paused) ||
+      (command === 'undo' && !editor?.canUndo) || (command === 'redo' && !editor?.canRedo);
+    if (command === 'free' || command === 'togglePath') button.setAttribute('aria-pressed', editor?.mode === (command === 'free' ? 'free' : 'path'));
+  }
+  $('cineRange').textContent = keys.length > 1 ? `${cineTimeLabel(keys[0].tick)} to ${cineTimeLabel(keys.at(-1).tick)} · ${keys.length} keyframes` +
+    (hasPath ? '' : ' · Smooth interpolation needs four keyframes.') : 'Add two keyframes to preview or record a shot.';
+  const key = keys[cineKeyIndex];
+  $('cineKey').disabled = !keys.length;
+  const poseReady = Boolean(key && cinePoseInputs.every(input => Number.isFinite(key[input.dataset.cinePose])));
+  $('cinePose').hidden = !poseReady;
+  const poseSignature = JSON.stringify([cineKeyIndex, key]);
+  for (const input of cinePoseInputs) {
+    input.disabled = !ready;
+    if (input.dataset.cinePose === 'tick') input.max = cineDuration();
+    if (poseSignature !== cinePoseSignature) input.value = poseReady ? key[input.dataset.cinePose] : '';
+  }
+  cinePoseSignature = poseSignature;
+  $('cineGoToKey').disabled = $('cineRemoveKey').disabled = !ready || !key;
+  $('cineApplyKey').disabled = !ready || !poseReady;
+  $('cineUsePath').disabled = !hasPath || !sameDemo || liveCinematic?.demo !== current?.demo || !liveCinematic?.savePath;
+}
+
+function ingestCinematic(session) {
+  if (liveCinematic?.id !== session.id) {
+    cineCenter = session.editor?.tick ?? cineTick();
+    cineKeyIndex = -1;
+    $('cineFeedback').hidden = true;
+  }
+  liveCinematic = session;
+  refreshCinematic();
+}
+
+async function cinematicCommand(action, value) {
+  if (cineCommandPending || !liveCinematic?.id) return;
+  cineCommandVersion++;
+  cineCommandPending = true;
+  $('cineFeedback').hidden = true;
+  refreshCinematic();
+  try {
+    const session = await post('/api/cinematic-command', { id: liveCinematic.id, action, value });
+    if (action === 'add' || action === 'edit') {
+      const tick = action === 'edit' ? value.tick : session.editor?.tick;
+      cineKeyIndex = session.editor?.keys.findIndex(key => Math.abs(key.tick - tick) <= 1) ?? -1;
+    }
+    ingestCinematic(session);
+    if (action === 'save' && session.savePath) {
+      $('cineFeedback').textContent = 'Saved ' + fileName(session.savePath);
+      $('cineFeedback').hidden = false;
+    }
+  } catch (error) {
+    $('cineFeedback').textContent = error.message;
+    $('cineFeedback').hidden = false;
+  } finally {
+    cineCommandPending = false;
+    refreshCinematic();
+  }
+}
+
+async function readCinematicState() {
+  if (cineReadPending || cineCommandPending) return;
+  cineReadPending = true;
+  const version = cineCommandVersion;
+  try {
+    const session = await api('/api/cinematic-state');
+    if (!cineCommandPending && version === cineCommandVersion) ingestCinematic(session);
+  } catch {}
+  finally { cineReadPending = false; }
+}
+
+function seekCinematic(tick, pov) {
+  tick = Math.max(0, Math.min(cineDuration(), Math.round(tick)));
+  cineCenter = tick;
+  if (!cineIsOpen(liveCinematic)) {
+    $('cinematicTick').value = tick;
+    refreshCinematic();
+  } else cinematicCommand(pov ? 'moment' : 'seek', pov ? { tick, pov } : tick);
+}
+
+for (const button of cineButtons) button.onclick = () => cinematicCommand(
+  button === $('cinePlay') && !liveCinematic?.editor?.paused ? 'pause' : button.dataset.cineCommand);
+$('cineBack').onclick = () => seekCinematic(cineTick() - 192);
+$('cineForward').onclick = () => seekCinematic(cineTick() + 192);
+$('cineFit').onchange = () => { cineCenter = cineTick(); refreshCinematic(); };
+$('cineScrub').oninput = () => { cineScrubbing = true; renderCinematicTimeline(liveCinematic?.editor, true); };
+$('cineScrub').onchange = event => { cineScrubbing = false; seekCinematic(Number(event.target.value)); };
+$('cineScrub').onblur = () => {
+  if (!cineScrubbing) return;
+  cineScrubbing = false;
+  refreshCinematic();
+};
+$('cineSpeed').onchange = event => cinematicCommand('speed', Number(event.target.value));
+$('cineInterpolation').onchange = event => cinematicCommand('interpolation', event.target.value);
+$('cinePlayerView').onclick = () => cinematicCommand('pov', $('cinematicPov').value);
+$('cineGuides').onclick = () => cinematicCommand('guides', !liveCinematic?.editor?.guides);
+$('cineMomentType').onchange = () => { renderCinematicMoments(); refreshCinematic(); };
+$('cineMoment').onchange = refreshCinematic;
+$('cineGoToMoment').onclick = () => seekCinematic(Number($('cineMoment').value) - 128, $('cinematicPov').value);
+$('cinematicTick').onchange = refreshCinematic;
+$('cineKey').onchange = event => selectCinematicKey(Number(event.target.value));
+$('cineGoToKey').onclick = () => cinematicCommand('key', cineKeyIndex);
+$('cineRemoveKey').onclick = () => cinematicCommand('remove', cineKeyIndex);
+$('cineApplyKey').onclick = () => {
+  const invalid = cinePoseInputs.find(input => input.value === '' || !input.validity.valid);
+  if (invalid) { invalid.focus(); return; }
+  cinematicCommand('edit', { index: cineKeyIndex, ...Object.fromEntries(cinePoseInputs.map(input => [input.dataset.cinePose, Number(input.value)])) });
+};
+$('cineUsePath').onclick = () => {
+  const { editor, savePath } = liveCinematic;
+  const pov = current.players.some(player => player.steamid === editor.pov) ? editor.pov : playerId;
+  if (!/^\d{17}$/.test(pov)) return message('Select a player for the generator clip.');
+  sequences.push({ name: 'Cinematic shot', startTick: editor.keys[0].tick, endTick: editor.keys.at(-1).tick,
+    povSteamId: pov, cameraPath: savePath });
+  renderSequences();
+  showScreen('generator');
+};
+
 async function changeCinematic(url, settings) {
   cinematicRequest = true;
   refreshCinematic();
   try {
     await post(url, settings);
     await refreshRenders();
+    await readCinematicState();
   } catch (error) { message(error.message); }
   finally {
     cinematicRequest = false;
@@ -1994,8 +2346,9 @@ function startCinematic(previewSkybox) {
 }
 $('openCinematic').onclick = () => startCinematic();
 $('cinematicHud').onchange = refreshCinematic;
-$('cinematicPov').onchange = refreshCinematic;
+$('cinematicPov').onchange = () => { renderCinematicMoments(); refreshCinematic(); };
 document.querySelector('[data-screen="cinematicScreen"]').addEventListener('click', async () => {
+  await readCinematicState();
   try {
     const { presets } = await api('/api/clip-presets');
     const input = $('cinematicAppearance');
@@ -2010,7 +2363,8 @@ document.querySelector('[data-screen="cinematicScreen"]').addEventListener('clic
     if ([...input.options].some(item => item.value === selectedName)) input.value = selectedName;
   } catch (error) { message(error.message); }
 });
-$('closeCinematic').onclick = () => changeCinematic('/api/cinematic-stop', {});
+$('closeCinematic').onclick = () => liveCinematic?.connected && liveCinematic?.editor ?
+  cinematicCommand('close') : changeCinematic('/api/cinematic-stop', {});
 async function openOutput(id, output) {
   try { await post('/api/open-output', { id, output }); } catch (error) { message(error.message); }
 }
@@ -2149,5 +2503,8 @@ drawPositions();
 renderPlayer();
 renderSequences();
 pollRenders();
+setInterval(() => {
+  if (!$('cinematicScreen').hidden || cineIsOpen(liveCinematic) || cinematicBusy()) readCinematicState();
+}, 350);
 </script>
 </html>

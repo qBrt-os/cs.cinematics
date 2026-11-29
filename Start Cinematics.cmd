@@ -7,10 +7,12 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-if not exist "node_modules\@laihoe\demoparser2\package.json" (
-  echo Run Setup Cinematics.cmd first, or run npm.cmd install for demo analysis only.
-  pause
-  exit /b 1
+for %%D in ("node_modules\@laihoe\demoparser2\package.json" "node_modules\ws\package.json") do (
+  if not exist %%D (
+    echo Run Setup Cinematics.cmd first, or run npm.cmd install for demo analysis only.
+    pause
+    exit /b 1
+  )
 )
 node.exe app.js --open
 set "launch_status=%ERRORLEVEL%"

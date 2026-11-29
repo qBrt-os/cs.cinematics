@@ -8,6 +8,7 @@
     "test": "node --test"
   },
   "dependencies": {
-    "@laihoe/demoparser2": "0.42.3"
+    "@laihoe/demoparser2": "0.42.3",
+    "ws": "8.23.0"
   }
 }

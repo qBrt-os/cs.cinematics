@@ -19,7 +19,7 @@ For demo analysis and clip planning only, run `npm.cmd install` and then `npm.cm
 | **Players** | Import a replay, pick a player, and select an event. The radar plays through the remaining listed events in that round. |
 | **Video generator** | Create POV clips, edit the timeline, select capture settings, or export a separate input overlay. |
 | **Render queue** | Start or pause jobs, inspect clip results, and check saved file sizes. Exports go to `renders/`. |
-| **Cinematic** | Open the in-game editor for free-camera shots, camera paths, and manual recording. |
+| **Cinematic** | Position the camera in CS2, then edit keyframes, preview a path, and record shots from the browser. |
 | **Settings** | Check capture tool paths and adjust the workspace appearance. |
 
 ## Guides
@@ -31,4 +31,4 @@ For demo analysis and clip planning only, run `npm.cmd install` and then `npm.cm
 
 The loopback server starts in `app.js`. The browser UI lives in `public/`, replay and capture code in `src/`, and tests in `test/`. There is no frontend build step.
 
-Run `npm.cmd test` for the fixture suite. EXR capture and the full in-game camera-path workflow still need dedicated live verification. Demo parsing uses [demoparser2](https://github.com/LaihoE/demoparser). Capture uses [AdvancedFX](https://github.com/advancedfx/advancedfx/wiki/Source2:Commands).
+Run `npm.cmd test` for the fixture suite. EXR capture still needs dedicated live verification. Demo parsing uses [demoparser2](https://github.com/LaihoE/demoparser). Capture uses [AdvancedFX](https://github.com/advancedfx/advancedfx/wiki/Source2:Commands).

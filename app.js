@@ -5,8 +5,10 @@ const { execFile } = require('node:child_process');
 const { pipeline } = require('node:stream/promises');
 const { randomUUID } = require('node:crypto');
 const { parseEvent } = require('@laihoe/demoparser2');
-const { renderClips, renderOverlay, configureGraphicsSession, cinematicSession, concatenateClips, depthOfFieldPresets, nativeHudStatus, videoCodecs } = require('./src/render');
-const { analyzeDemo, planClips, positionsAt, radarReplay, actionGapTicks } = require('./src/demo');
+const { WebSocket, WebSocketServer } = require('ws');
+const { renderClips, renderOverlay, configureGraphicsSession, cinematicSession, finalizeCinematicTake, concatenateClips,
+  depthOfFieldPresets, nativeHudStatus, videoCodecs } = require('./src/render');
+const { analyzeDemo, demoDuration, planClips, positionsAt, radarReplay, actionGapTicks } = require('./src/demo');
 const { createMapReader } = require('./src/maps');
 const { ffmpegOptions, cs2LaunchOptions, validAppearance, appearanceKeys } = require('./src/capture-options');
 const { listSkyboxes, skyboxPreview, installSkybox } = require('./src/skyboxes');
@@ -31,6 +33,82 @@ let cinematic;
 let graphics;
 
 const graphicsBusy = () => ['Starting', 'Running'].includes(graphics?.status);
+
+function cinematicState(session) {
+  if (!session) return {};
+  const { id, status, message, demo, durationTicks, folder, editor, socket, savePath, outputs, takeErrors, queuedTakes } = session;
+  return { id, status, message, demo, durationTicks, folder, editor,
+    connected: socket?.readyState === WebSocket.OPEN,
+    savePath: editor?.saved ? savePath : undefined,
+    outputs, takeErrors, finalizing: queuedTakes > outputs.length + takeErrors.length };
+}
+
+const simpleCinematicActions = new Set(['play', 'pause', 'next', 'previous', 'free', 'add', 'preview',
+  'render', 'togglePath', 'record', 'stop', 'save', 'close', 'undo', 'redo']);
+
+function validCinematicAction(session, action, value) {
+  const tick = number => Number.isInteger(number) && number >= 0 && number <= session.durationTicks;
+  const index = number => Number.isInteger(number) && number >= 0 && number < 1000;
+  const within = (number, limit) => Number.isFinite(number) && Math.abs(number) <= limit;
+  switch (action) {
+    case 'seek': return tick(value);
+    case 'moment': return value && tick(value.tick) && session.players.includes(value.pov);
+    case 'pov': return session.players.includes(value);
+    case 'remove':
+    case 'key': return index(value);
+    case 'speed': return [0.25, 0.5, 1, 2].includes(value);
+    case 'interpolation': return ['linear', 'smooth'].includes(value);
+    case 'guides': return typeof value === 'boolean';
+    case 'edit': return value && index(value.index) && tick(value.tick) &&
+      [value.x, value.y, value.z].every(number => within(number, 65536)) &&
+      [value.pitch, value.yaw, value.roll].every(number => within(number, 360)) &&
+      Number.isFinite(value.fov) && value.fov > 0 && value.fov < 180;
+    default: return simpleCinematicActions.has(action) && value == null;
+  }
+}
+
+async function sendCinematicCommand(session, action, value) {
+  if (session.status !== 'Running' || session.socket?.readyState !== WebSocket.OPEN) {
+    throw new Error('The Cinematic editor is not connected.');
+  }
+  if (session.pending) throw new Error('Wait for the current Cinematic command to finish.');
+  if (!validCinematicAction(session, action, value)) throw new Error('Invalid Cinematic command.');
+  const id = randomUUID();
+  const { promise, resolve, reject } = Promise.withResolvers();
+  session.pending = { id, resolve, reject };
+  const timeout = setTimeout(() => reject(new Error('CS2 did not acknowledge the Cinematic command.')), 3000);
+  try {
+    session.socket.send(JSON.stringify({ id, action, value }), error => {
+      if (error) reject(error);
+    });
+    await promise;
+    if (action === 'save') {
+      const saved = path.join(session.folder, `camera-path-${id}.xml`);
+      fs.copyFileSync(session.pathFile, saved, fs.constants.COPYFILE_EXCL);
+      session.savePath = saved;
+    }
+    if (action === 'close' && session.status === 'Running') {
+      Object.assign(session, { status: 'Closing', message: 'Finishing the Cinematic session.' });
+    }
+  } finally {
+    clearTimeout(timeout);
+    session.pending = undefined;
+  }
+}
+
+function queueCinematicTakes(session, count) {
+  if (!Number.isInteger(count) || count > 1000) return;
+  while (session.queuedTakes < count) {
+    const index = session.queuedTakes++;
+    session.takeQueue = session.takeQueue.then(async () => {
+      try {
+        session.outputs.push(await finalizeCinematicTake(session.folder, index, session.captureSettings));
+      } catch (error) {
+        session.takeErrors.push(`Take ${index + 1}: ${error.message}`);
+      }
+    });
+  }
+}
 
 function graphicsVideo(name) {
   if (!name) return undefined;
@@ -529,7 +607,8 @@ async function request(req, res) {
       return json(res, 200, importReference(url.searchParams.get('id') || ''));
     }
     if (req.method === 'GET' && url.pathname === '/api/renders') {
-      const session = cinematic && { status: cinematic.status, message: cinematic.message, folder: cinematic.folder };
+      const session = cinematic && { id: cinematic.id, demo: cinematic.demo, status: cinematic.status,
+        message: cinematic.message, folder: cinematic.folder };
       const jobs = sizeRenderJobs(getRenderJobs(), renderDir).map(({ graphicsVideo, ...job }) => job);
       const disk = fs.statfsSync(fs.existsSync(renderDir) ? renderDir : __dirname);
       return json(res, 200, { jobs, active: activeRender?.id, runningQueue: activeRender?.batch,
@@ -574,8 +653,9 @@ async function request(req, res) {
       const input = await bodyJson(req);
       if (activeRender || cinematic?.controller || graphicsBusy()) throw new Error('A CS2 session is already in use.');
       const demo = validDemo(input.demo);
+      const durationTicks = demoDuration(demo, fs.statSync(demo).size) ?? 2147483647;
       const settings = validRenderSettings({ ...input, quality: 18 });
-      if (!Number.isInteger(input.tick) || input.tick < 0 || input.tick > 2147483647) throw new Error('Invalid Cinematic start tick.');
+      if (!Number.isInteger(input.tick) || input.tick < 0 || input.tick > durationTicks) throw new Error('Invalid Cinematic start tick.');
       const { moments = [], players = [], appearancePreset = '', previewSkybox } = input;
       if (!Array.isArray(moments) || moments.length > 10000 || moments.some(tick => !Number.isInteger(tick) || tick < 0 || tick > 2147483647) ||
           !Array.isArray(players) || players.length > 64 || players.some(id => typeof id !== 'string' || !/^\d{17}$/.test(id)) ||
@@ -598,26 +678,52 @@ async function request(req, res) {
         if (!nativeHud.available) throw new Error(nativeHud.reason);
       }
       const video = graphicsVideo(settings.graphicsProfile);
-      const folder = path.join(renderDir, 'cinematic-' + randomUUID());
+      const id = randomUUID();
+      const folder = path.join(renderDir, 'cinematic-' + id);
+      const pathFile = path.join(folder, 'camera-path.xml');
+      const socketPath = '/cinematic/' + randomUUID();
+      const socketUrl = `ws://127.0.0.1:${server.address().port}${socketPath}`;
       const controller = new AbortController();
-      const session = { status: 'Starting', message: 'Launching CS2 and HLAE.', folder, controller };
+      const session = { id, demo, durationTicks, status: 'Starting', message: 'Launching CS2 and HLAE.', folder,
+        controller, pathFile, socketPath, players, captureSettings: settings, queuedTakes: 0,
+        takeQueue: Promise.resolve(), outputs: [], takeErrors: [] };
       cinematic = session;
       cinematicSession(demo, { ...settings, ...normalizeClipSettings(clip), graphicsVideo: video, tick: input.tick,
+        durationTicks, pathFile, socketUrl,
         appearancePreset: previewSkybox ? 'Skybox preview' : appearancePreset,
         appearances, players, moments: [...new Set(moments)].sort((a, b) => a - b) },
         folder, controller.signal, () => {
-        if (session.status === 'Starting') Object.assign(session, { status: 'Running', message: 'Camera and recording controls are in CS2.' });
-      }).then(() => {
+        if (session.status === 'Starting') Object.assign(session, { status: 'Running', message: 'CS2 is open.' });
+      }).then(async () => {
         Object.assign(session, { status: 'Closed', message: 'Session ended.' });
+        const takes = await fs.promises.readdir(path.join(folder, 'takes'), { withFileTypes: true }).catch(() => []);
+        queueCinematicTakes(session, takes.filter(entry => entry.isDirectory() && /^take\d{4}$/.test(entry.name)).length);
       }, error => {
         const closed = controller.signal.aborted && (error === controller.signal.reason || error.cause === controller.signal.reason);
         Object.assign(session, { status: closed ? 'Closed' : 'Failed', message: closed ? 'Session ended.' : error.message });
-      }).finally(() => { session.controller = undefined; });
-      return json(res, 202, { folder });
+      }).finally(() => {
+        session.controller = undefined;
+        session.socket?.terminate();
+      });
+      return json(res, 202, cinematicState(session));
+    }
+    if (req.method === 'GET' && url.pathname === '/api/cinematic-state') {
+      return json(res, 200, cinematicState(cinematic));
+    }
+    if (req.method === 'POST' && url.pathname === '/api/cinematic-command') {
+      const { id, action, value } = await bodyJson(req, 4096);
+      if (!cinematic || cinematic.id !== id) throw new Error('The Cinematic session has changed.');
+      const session = cinematic;
+      await sendCinematicCommand(session, action, value);
+      return json(res, 200, cinematicState(session));
     }
     if (req.method === 'POST' && url.pathname === '/api/cinematic-stop') {
       await bodyJson(req);
       if (cinematic?.status !== 'Running') throw new Error('The Cinematic session is not running.');
+      if (cinematic.socket?.readyState === WebSocket.OPEN) {
+        await sendCinematicCommand(cinematic, 'close');
+        return json(res, 202, {});
+      }
       cinematic.status = 'Closing';
       cinematic.message = 'Closing the CS2 window.';
       cinematic.controller.abort(new Error('Close requested. Use CS2’s Quit menu if its window remains open.'));
@@ -701,6 +807,40 @@ async function request(req, res) {
 }
 
 const server = http.createServer(request);
+const cinematicSockets = new WebSocketServer({ noServer: true, clientTracking: false, maxPayload: 1024 * 1024 });
+server.on('upgrade', (req, socket, head) => {
+  const session = cinematic;
+  const host = `127.0.0.1:${server.address().port}`;
+  if (!session?.controller || req.headers.host !== host || req.headers.origin ||
+      req.url !== session.socketPath || session.socket) {
+    socket.destroy();
+    return;
+  }
+  cinematicSockets.handleUpgrade(req, socket, head, connection => {
+    session.socket = connection;
+    connection.on('close', () => {
+      session.socket = undefined;
+      session.pending?.reject(new Error('The Cinematic editor disconnected.'));
+    });
+    connection.on('error', () => connection.terminate());
+    connection.on('message', (data, binary) => {
+      if (binary) return;
+      let state;
+      try { state = JSON.parse(data.toString('utf8')); } catch { return; }
+      if (!Number.isInteger(state?.tick) || state.tick < 0 || typeof state.paused !== 'boolean' ||
+          typeof state.phase !== 'string' || !Array.isArray(state.keys) || state.keys.length > 1000) return;
+      session.editor = state;
+      queueCinematicTakes(session, state.takes);
+      if (session.status === 'Closing' && !session.controller.signal.aborted && state.phase !== 'closing') {
+        Object.assign(session, { status: 'Running', message: state.message || 'CS2 is open.' });
+      }
+      const pending = session.pending;
+      if (!pending || state.ack?.id !== pending.id) return;
+      if (state.ack.error) pending.reject(new Error(state.ack.error));
+      else pending.resolve();
+    });
+  });
+});
 if (require.main === module) server.listen(0, '127.0.0.1', () => {
   const url = `http://127.0.0.1:${server.address().port}`;
   console.log(`Open ${url}`);

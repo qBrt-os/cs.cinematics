@@ -46,15 +46,23 @@ To delete a saved config, select it under **Settings → Capture graphics** and 
 
 ## Cinematic editor
 
-Choose **Cinematic → Open editor** after setting the start tick and POV. Use these controls inside CS2:
+Open **Cinematic**, then scrub to a start point or choose a player and moment. **Go to moment** positions the playhead two seconds before the event. **Open editor** loads the demo in CS2. Keep the browser and CS2 available so you can edit the timeline in one window and position the camera in the other.
+
+1. Choose **Free camera**, position it in CS2, and use **Add keyframe** with the demo paused. Choose **Player POV** to return to the selected player.
+2. Scrub forward, reposition the camera, and add another key. Select a key to adjust its time, position, rotation, or FOV. **Go to key** restores that view.
+3. Use **Preview shot** to play from the first key to the last. **Follow path** lets you inspect the shot at the current playhead. Linear paths need two keys, while Smooth paths need four. Use **Show guides** to see the camera path in CS2.
+4. Use **Record shot** to capture that range, or **Record manually** and **Stop** for a longer take. Finished MP4s, with game audio when enabled, are under **Open output folder**.
+5. **Save XML** keeps a reusable copy of the path. **Use in video generator** adds a clip with the saved path and its tick range.
+
+The in-game shortcuts are:
 
 | Keys | Action |
 | --- | --- |
 | F2 / F3 / F4 | Cycle appearance presets, change POV, or toggle playback |
-| F5 / F6 | Add a camera keyframe or preview the path |
+| F5 / F6 | Add a camera keyframe or toggle following the path |
 | F7 / F8 | Start or finish recording |
 | F9 | Enter free camera |
 | F10 / F11 | Jump to the previous or next replay moment |
 | F12 | Print session status in the CS2 console |
 
-Save the path with `mirv_campath save "C:/path/to/camera.xml"`, then load the XML from a clip's Visual settings. Finish recording before closing the editor. [HLAE camera paths](https://github.com/advancedfx/advancedfx/wiki/Source:mirv_campath)
+You can also load a saved XML from a clip’s **Visual** settings. [HLAE camera paths](https://github.com/advancedfx/advancedfx/wiki/Source2%3Amirv_campath)
