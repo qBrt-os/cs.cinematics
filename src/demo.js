@@ -74,10 +74,23 @@ function demoDuration(file, bytes) {
 function analyzeDemo(demo) {
   const bytes = fs.statSync(demo).size;
   const events = parseEvents(demo, ['player_death', 'player_blind', 'player_hurt',
-    'round_freeze_end', 'round_end', ...Object.keys(grenadeNames)],
+    'round_freeze_end', 'round_end', 'cs_win_panel_match', ...Object.keys(grenadeNames)],
     ['team_num'], ['total_rounds_played']).sort((a, b) => a.tick - b.tick);
-  return { demo, bytes, durationTicks: demoDuration(demo, bytes), header: parseHeader(demo), players: parsePlayerInfo(demo),
-    deaths: events.filter(e => e.event_name === 'player_death'), rounds: events.filter(e => e.event_name === 'round_end'),
+  const rounds = events.filter(e => e.event_name === 'round_end');
+  const matchEnd = events.findLast(e => e.event_name === 'cs_win_panel_match');
+  const players = parsePlayerInfo(demo);
+  if (matchEnd) {
+    // Later events can change the counters after the final round has ended.
+    const lastRound = rounds.findLast(e => e.winner && e.tick <= matchEnd.tick);
+    const stats = new Map(parseTicks(demo, ['kills_total', 'deaths_total', 'assists_total'], [lastRound?.tick ?? matchEnd.tick])
+      .map(row => [row.steamid, row]));
+    for (const player of players) {
+      const { kills_total: kills, deaths_total: deaths, assists_total: assists } = stats.get(player.steamid) || {};
+      if ([kills, deaths, assists].every(Number.isInteger)) player.stats = { kills, deaths, assists };
+    }
+  }
+  return { demo, bytes, durationTicks: demoDuration(demo, bytes), header: parseHeader(demo), players,
+    deaths: events.filter(e => e.event_name === 'player_death'), rounds,
     roundStarts: events.filter(e => e.event_name === 'round_freeze_end'),
     grenades: attachUtilityTargets(events) };
 }

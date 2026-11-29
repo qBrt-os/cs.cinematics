@@ -696,7 +696,6 @@ function renderPlayer() {
   const player = current?.players.find(p => p.steamid === id);
   const kills = current?.deaths.filter(e => e.attacker_steamid === id && e.user_steamid !== id) || [];
   const deaths = current?.deaths.filter(e => e.user_steamid === id) || [];
-  const assists = current?.deaths.filter(e => e.assister_steamid === id) || [];
   const grenades = current?.grenades.filter(e => e.user_steamid === id) || [];
   const type = $('eventType').value;
   const events = { kills, deaths, grenades }[type];
@@ -725,7 +724,9 @@ function renderPlayer() {
     $('roster').append(button);
   }
   $('playerName').textContent = player?.name || 'Players';
-  $('playerMeta').textContent = player ? `K ${kills.length}  /  D ${deaths.length}  /  A ${assists.length}` : 'Import a demo to view the roster.';
+  const stats = player?.stats || { kills: kills.length, deaths: deaths.length,
+    assists: current?.deaths.filter(e => e.assister_steamid === id).length ?? 0 };
+  $('playerMeta').textContent = player ? `K ${stats.kills}  /  D ${stats.deaths}  /  A ${stats.assists}` : 'Import a demo to view the roster.';
   for (const body of [...$('kills').tBodies]) body.remove();
   const roundStarts = new Map(current?.roundStarts.map(event => [event.total_rounds_played, event.tick]));
   const addPlayer = (cell, name, team) => {
