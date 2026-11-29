@@ -124,11 +124,23 @@
   #message { position: fixed; left: 50%; translate: -50% 0; bottom: 16px; width: max-content; max-width: min(520px, calc(100vw - 24px)); margin: 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--raised); color: var(--ink); overflow-wrap: anywhere; z-index: 3 }
   #message:empty { display: none }
   kbd { display: inline-grid; place-items: center; min-width: 25px; min-height: 23px; padding: 2px; border: 1px solid #94a8b4; border-radius: 5px; color: #fff; background: var(--raised); font-size: 11px }
-  .overlay-preview { padding: 15px; background: var(--inset); border: 1px solid var(--line); border-radius: 8px; display: grid; place-content: center }
-  .overlay-keys-preview { display: grid; grid-template-columns: repeat(3, 46px); grid-auto-rows: 38px; gap: 7px }
-  .overlay-keys-preview kbd { border: 1px solid var(--overlay-border); border-radius: 7px; background: var(--overlay-fill); color: var(--overlay-ink); font: 700 17px/1 'Segoe UI', system-ui, sans-serif }
-  .overlay-keys-preview kbd.optional { font-size: 12px }
-  .overlay-keys-preview kbd.pressed { background: var(--key-color); color: var(--pressed-ink); border-color: var(--overlay-ink) }
+  .overlay-preview { padding: 15px; background: var(--inset); border: 1px solid var(--line); border-radius: 8px; display: grid; place-items: center; container-type: inline-size }
+  .overlay-grid { display: grid; gap: 5px }
+  .overlay-cell, .overlay-key { aspect-ratio: 1; border: 1px solid var(--line); border-radius: 6px }
+  .overlay-cell { pointer-events: none }
+  .overlay-cell[data-target] { z-index: 2; border: 2px solid var(--accent) }
+  .overlay-key { z-index: 1; display: grid; place-items: center; min-height: 0; min-width: 0; padding: 0; border: none; border-radius: var(--key-radius); box-shadow: 0 0 0 var(--key-border-width) var(--key-border); background: var(--key-idle); color: var(--ink-idle); font: 700 15px/1 var(--key-font), system-ui, sans-serif }
+  .overlay-key.optional { font-size: clamp(8px, 2.5vw, 11px) }
+  .overlay-key.pressed { background: var(--key-pressed); color: var(--ink-pressed); box-shadow: 0 0 0 var(--key-border-width) var(--key-pressed-border) }
+  #overlayBoard .overlay-key { touch-action: none; cursor: grab; user-select: none }
+  #overlayBoard .overlay-key[aria-pressed=true] { outline: 2px solid var(--accent); outline-offset: 1px }
+  #overlayDialog .overlay-options { margin-block: 14px; align-items: center }
+  #overlayDialog fieldset { margin-top: 0 }
+  #overlayDialog > .row:last-child { margin-top: 14px }
+  #overlayDialog { width: min(900px, calc(100% - 32px)) }
+  .overlay-editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 350px); gap: 14px; align-items: start }
+  #overlayDialog input[type=color] { padding: 4px; width: 48px }
+  @media(max-width: 700px) { .overlay-editor { grid-template-columns: minmax(0, 1fr) } }
   .setting-nav { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 }
   .setting-nav button { min-height: 32px }
   .setting-panel { padding: 12px; border: 1px solid var(--line); border-radius: 8px; min-height: 110px }
@@ -218,9 +230,9 @@
       </div></section>
       <section class="stack">
         <h3>Input overlay</h3>
-        <label class="check"><input id="overlay" type="checkbox"> Export alongside the clip</label>
-        <div class="overlay-preview" role="img" aria-label="Preview of WASD and mouse inputs">
-          <div id="overlayPreview" class="overlay-keys-preview"></div>
+        <label class="check"><input id="overlay" type="checkbox" autocomplete="off"> Export alongside the clip</label>
+        <div class="overlay-preview" role="img" aria-label="Input overlay preview">
+          <div id="overlayPreview" class="overlay-grid"></div>
         </div>
         <div class="row"><button id="configureOverlay" class="secondary">Configure overlay</button><button id="overlayOnly" class="secondary" disabled>Queue overlay only</button></div>
       </section>
@@ -343,12 +355,38 @@
     <button id="overlayBasic" type="button" class="secondary">WASD + mouse</button>
     <button id="overlayDynamic" type="button" class="secondary">Show extra keys when pressed</button>
   </div>
-  <div class="field-grid">
-    <label>Pressed key color<input id="overlayColor" type="color" value="#ff0000"></label>
-    <label>Extra keys<select id="overlayExtra"><option value="dynamic">Only when pressed</option><option value="always">Always visible</option></select></label>
-    <fieldset class="stretch"><legend>Extra keys</legend><div class="checks" id="overlayKeys"><label><input type="checkbox" value="shift"> Shift</label><label><input type="checkbox" value="ctrl"> Ctrl</label><label><input type="checkbox" value="space"> Space</label></div></fieldset>
-    <div class="overlay-preview stretch" role="img" aria-label="Preview of selected input overlay settings">
-      <div id="overlayDialogPreview" class="overlay-keys-preview"></div>
+  <div class="row overlay-options">
+    <label>Extra key visibility<select id="overlayExtra"><option value="dynamic">Only when pressed</option><option value="always">Always visible</option></select></label>
+    <fieldset><legend>Extra keys</legend><div class="checks" id="overlayKeys"><label><input type="checkbox" value="shift"> Shift</label><label><input type="checkbox" value="ctrl"> Ctrl</label><label><input type="checkbox" value="space"> Space</label></div></fieldset>
+  </div>
+  <div class="overlay-editor">
+    <div class="stack">
+      <small>Drag a key to a grid cell or set its column and row. Presets reset placement.</small>
+      <div class="overlay-preview"><div id="overlayBoard" class="overlay-grid" role="group" aria-label="Input overlay layout"></div></div>
+      <label class="check"><input id="overlayShowPressed" type="checkbox"> Preview pressed colors</label>
+      <fieldset><legend id="overlaySelection">Selected key</legend><div class="row">
+        <label>Column<input id="overlayColumn" type="number" min="1" required></label>
+        <label>Row<input id="overlayRow" type="number" min="1" required></label>
+      </div></fieldset>
+    </div>
+    <div class="stack">
+      <fieldset><legend>Appearance</legend><div class="field-grid">
+        <div class="stack" data-overlay-color="idleColor"><label>Idle fill<input type="color"></label><label class="check"><input type="checkbox" value="transparent"> Transparent idle fill</label></div>
+        <div class="stack" data-overlay-color="pressedColor"><label>Pressed fill<input type="color"></label><label class="check"><input type="checkbox" value="transparent"> Transparent pressed fill</label></div>
+        <label data-overlay-color="idleBorderColor">Idle border color<input type="color"></label>
+        <label data-overlay-color="pressedBorderColor">Pressed border color<input type="color"></label>
+        <label data-overlay-color="idleTextColor">Idle text color<input type="color"></label>
+        <label data-overlay-color="pressedTextColor">Pressed text color<input type="color"></label>
+        <label>Border thickness (px)<input id="overlayBorderWidth" type="number" min="0" max="24" placeholder="Auto"></label>
+        <label>Font<select id="overlayFont"></select></label>
+        <label>Key shape<select id="overlayShape"><option value="rounded">Rounded square</option><option value="square">Square</option><option value="circle">Circle</option></select></label>
+        <div class="row"><button id="resetOverlayAppearance" class="secondary" type="button">Reset appearance</button></div>
+      </div></fieldset>
+      <fieldset><legend>Export</legend><div class="field-grid">
+        <label>Key width (px)<input id="overlayKeyWidth" type="number" min="24" max="512" placeholder="Auto"></label>
+        <label>Quality (CRF)<input id="overlayQuality" type="number" min="0" max="51" placeholder="Video setting"></label>
+        <small class="stretch" id="overlaySize"></small>
+      </div></fieldset>
     </div>
   </div>
   <div class="row"><button data-close="overlayDialog">Done</button></div>
@@ -455,7 +493,13 @@ while (labelWalker.nextNode()) {
   const node = labelWalker.currentNode;
   if (Object.hasOwn(spanish, node.data.trim())) staticLabels.push([node, node.data]);
 }
-const message = text => { $('message').textContent = text; };
+let messageTimeout;
+function message(text) {
+  clearTimeout(messageTimeout);
+  const status = $('message');
+  status.textContent = text;
+  messageTimeout = setTimeout(() => { status.textContent = ''; }, 5000);
+}
 const fileName = file => file.split(/[\\/]/).pop();
 function showScreen(id) {
   for (const screen of document.querySelectorAll('.screen')) screen.hidden = screen.id !== id;
@@ -1190,6 +1234,7 @@ async function analyze() {
     sequences = saved?.sequences || [];
     selectedClips.clear();
     if (saved) applyRenderSettings(saved.settings);
+    else $('overlay').checked = false;
     replayFiles.add(current.demo);
     renderLibrary();
     playerId = saved?.player || demo.players.find(player => /^\d{17}$/.test(player.steamid))?.steamid || '';
@@ -1546,9 +1591,9 @@ loadWorkspaceSettings();
 
 const numberSettings = ['width', 'height', 'fps', 'quality', 'warmup', 'audioBitrate'];
 const toggleSettings = ['audio', 'overlay', 'concatenate', 'keepIntermediate'];
-const choiceSettings = ['encoder', 'audioCodec', 'output', 'overlayColor', 'overlayExtra'];
+const choiceSettings = ['encoder', 'audioCodec', 'output', 'overlayExtra'];
 const textSettings = ['ffmpegArgs', 'launchArgs'];
-const preferenceControls = [...numberSettings, ...toggleSettings, ...choiceSettings, ...textSettings, 'trueView',
+const preferenceControls = [...numberSettings, ...toggleSettings.filter(key => key !== 'overlay'), ...choiceSettings, ...textSettings, 'trueView',
   'eventType', 'createType', 'createPov', 'before', 'after', 'combine',
   'cinematicWidth', 'cinematicHeight', 'cinematicFps', 'cinematicHud', 'cinematicAudio',
   'cinematicHideRadar', 'cinematicPermanentDeathNotices', 'cinematicHideAssists', 'cinematicMuteMusic',
@@ -1592,6 +1637,59 @@ $('overlayKeys').addEventListener('change', () => {
   preferences.overlayKeys = selected('overlayKeys');
   savePreferences();
 });
+const overlayCookie = 'cinematics_overlay=';
+const overlaySwatches = [...document.querySelectorAll('[data-overlay-color]')].map(group =>
+  [group.dataset.overlayColor, group.querySelector('input[type=color]'), group.querySelector('input[type=checkbox]')]);
+const overlayNumbers = [['borderWidth', 'overlayBorderWidth'], ['keyWidth', 'overlayKeyWidth'], ['quality', 'overlayQuality']];
+const swatchDefaults = inputOverlay.styleFor();
+let overlayLayout = {};
+let overlayStyle;
+try {
+  const cookie = document.cookie.split('; ').find(value => value.startsWith(overlayCookie));
+  const saved = cookie && JSON.parse(decodeURIComponent(cookie.slice(overlayCookie.length)));
+  const layout = saved?.layout ?? saved;
+  if (inputOverlay.validLayout(layout)) overlayLayout = layout;
+  if (inputOverlay.validStyle(saved?.style)) overlayStyle = saved.style;
+} catch {}
+const legacyOverlayColor = savedPreferences.overlayColor;
+if (typeof legacyOverlayColor === 'string' && /^#[0-9a-f]{6}$/i.test(legacyOverlayColor)) preferences.overlayColor = legacyOverlayColor;
+for (const font of inputOverlay.fonts) option($('overlayFont'), font, font);
+
+function readOverlayStyle() {
+  const style = { font: $('overlayFont').value, shape: $('overlayShape').value };
+  for (const [name, swatch, mode] of overlaySwatches) style[name] = mode?.checked ? mode.value : swatch.value;
+  for (const [name, id] of overlayNumbers) if ($(id).value !== '') style[name] = $(id).valueAsNumber;
+  return style;
+}
+
+function applyOverlayStyle(settings) {
+  const style = inputOverlay.styleFor(settings);
+  $('overlayFont').value = style.font;
+  $('overlayShape').value = style.shape;
+  for (const [name, swatch, mode] of overlaySwatches) {
+    if (mode) {
+      mode.checked = style[name] === mode.value;
+      swatch.disabled = mode.checked;
+    }
+    swatch.value = mode?.checked ? swatchDefaults[name] : style[name];
+  }
+  for (const [name, id] of overlayNumbers) $(id).value = style[name] ?? '';
+}
+
+function saveOverlayPreferences() {
+  const style = readOverlayStyle();
+  if (inputOverlay.validStyle(style)) {
+    const saved = { layout: overlayLayout, style };
+    document.cookie = overlayCookie + encodeURIComponent(JSON.stringify(saved)) + '; Max-Age=31536000; Path=/; SameSite=Strict';
+  }
+  updateOverlayPreview();
+}
+
+function saveOverlayLayout(layout) {
+  overlayLayout = layout;
+  saveOverlayPreferences();
+}
+
 function applyOverlayPreset(withExtraKeys) {
   const keys = selected('overlayKeys');
   for (const input of $('overlayKeys').querySelectorAll('input')) {
@@ -1600,7 +1698,7 @@ function applyOverlayPreset(withExtraKeys) {
   $('overlayExtra').value = 'dynamic';
   $('overlayExtra').dispatchEvent(new Event('input', { bubbles: true }));
   $('overlayKeys').dispatchEvent(new Event('change', { bubbles: true }));
-  updateOverlayPreview();
+  saveOverlayLayout({});
 }
 $('overlayBasic').onclick = () => applyOverlayPreset(false);
 $('overlayDynamic').onclick = () => applyOverlayPreset(true);
@@ -1612,47 +1710,170 @@ function readRenderSettings() {
   for (const key of textSettings) settings[key] = $(key).value;
   if ($('trueView').value !== '') settings.trueView = Number($('trueView').value);
   settings.overlayKeys = selected('overlayKeys');
+  settings.overlayLayout = overlayLayout;
+  settings.overlayStyle = readOverlayStyle();
   return settings;
 }
 
 function applyRenderSettings(settings = {}) {
   for (const key of numberSettings) if (Number.isInteger(settings[key])) $(key).value = settings[key];
   $('audioBitrate').value = settings.audioBitrate ?? 256;
-  for (const key of toggleSettings) if (typeof settings[key] === 'boolean') $(key).checked = settings[key];
+  for (const key of toggleSettings) if (key === 'overlay' || typeof settings[key] === 'boolean') $(key).checked = settings[key] === true;
   for (const key of choiceSettings) if (settings[key]) $(key).value = settings[key];
   for (const key of textSettings) $(key).value = settings[key] || '';
   $('trueView').value = settings.trueView ?? '';
   for (const input of $('overlayKeys').querySelectorAll('input')) input.checked = settings.overlayKeys?.includes(input.value) ?? false;
+  overlayLayout = inputOverlay.validLayout(settings.overlayLayout) ? settings.overlayLayout : {};
+  applyOverlayStyle(settings);
   updateOverlayPreview();
 }
 
+const overlayBoard = $('overlayBoard');
+let selectedOverlayField = 'FORWARD';
+let overlayDrag;
+$('overlayColumn').max = inputOverlay.columns;
+$('overlayRow').max = inputOverlay.rows;
+function overlayKeys() {
+  return inputOverlay.visibleKeys({ overlayLayout, overlayKeys: selected('overlayKeys') });
+}
+
+function selectOverlayKey(key) {
+  selectedOverlayField = key.field;
+  for (const button of overlayBoard.querySelectorAll('button')) button.setAttribute('aria-pressed', button.dataset.field === key.field);
+  $('overlaySelection').textContent = `Selected key · ${key.label}`;
+  $('overlayColumn').value = key.column + 1;
+  $('overlayRow').value = key.row + 1;
+}
+
 function updateOverlayPreview() {
-  const accent = $('overlayColor').value;
-  const extras = new Set(selected('overlayKeys'));
+  const keys = overlayKeys();
+  const style = readOverlayStyle();
+  const valid = inputOverlay.validStyle(style);
+  const geometry = inputOverlay.exportGeometry(keys, Number($('width').value) || 1920, Number($('height').value) || 1080, valid ? style : {});
+  const idle = inputOverlay.appearance(style, false);
+  const pressed = inputOverlay.appearance(style, true);
+  const active = keys.find(key => key.field === selectedOverlayField) ?? keys[0];
   const dynamic = $('overlayExtra').value === 'dynamic';
-  for (const preview of [$('overlayPreview'), $('overlayDialogPreview')]) {
-    preview.style.setProperty('--key-color', accent);
-    preview.style.setProperty('--pressed-ink', inputOverlay.pressedInk(accent));
-    preview.style.setProperty('--overlay-ink', inputOverlay.ink);
-    preview.style.setProperty('--overlay-fill', inputOverlay.fill);
-    preview.style.setProperty('--overlay-border', inputOverlay.border);
+  const focused = overlayBoard.contains(document.activeElement);
+  for (const preview of [$('overlayPreview'), overlayBoard]) {
+    const editing = preview === overlayBoard;
+    const { left, top, columns, rows } = editing ? { left: 0, top: 0, columns: inputOverlay.columns, rows: inputOverlay.rows }
+      : inputOverlay.bounds(keys);
+    const gapRatio = geometry.gap / geometry.keyWidth;
+    const across = columns + (columns - 1) * gapRatio;
+    preview.style.width = `min(100%, ${across * 46}px)`;
+    preview.style.setProperty('--key-display-width', `min(46px, ${100 / across}cqw)`);
+    preview.style.gap = `calc(var(--key-display-width) * ${gapRatio})`;
+    preview.style.gridTemplateColumns = `repeat(${columns}, minmax(0, 1fr))`;
+    preview.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
+    preview.style.setProperty('--key-font', style.font);
+    preview.style.setProperty('--key-radius', `${inputOverlay.cornerRadius[style.shape] * 100}%`);
+    preview.style.setProperty('--key-border-width', `calc(var(--key-display-width) * ${geometry.outline / geometry.keyWidth})`);
+    preview.style.setProperty('--key-idle', idle.fill);
+    preview.style.setProperty('--ink-idle', idle.text);
+    preview.style.setProperty('--key-border', idle.border);
+    preview.style.setProperty('--key-pressed', pressed.fill);
+    preview.style.setProperty('--ink-pressed', pressed.text);
+    preview.style.setProperty('--key-pressed-border', pressed.border);
     preview.replaceChildren();
-    for (const { label, column, row, option } of inputOverlay.keys) {
-      if (option && !extras.has(option)) continue;
-      const sample = document.createElement('kbd');
+    if (editing) {
+      for (let index = 0; index < columns * rows; index++) {
+        const cell = document.createElement('span');
+        cell.className = 'overlay-cell';
+        cell.style.gridArea = `${Math.floor(index / columns) + 1} / ${index % columns + 1}`;
+        preview.append(cell);
+      }
+    }
+    for (const key of keys) {
+      const { label, column, row, option } = key;
+      const sample = document.createElement(editing ? 'button' : 'kbd');
+      sample.className = 'overlay-key';
       sample.textContent = label;
-      sample.style.gridColumn = column + 1;
-      sample.style.gridRow = row + 1;
-      if (option) sample.classList.add('optional');
-      if (label === 'M1' || label === 'W' || (option && dynamic)) sample.classList.add('pressed');
+      sample.style.gridArea = `${row - top + 1} / ${column - left + 1}`;
+      sample.classList.toggle('optional', Boolean(option));
+      sample.classList.toggle('pressed', editing ? $('overlayShowPressed').checked : label === 'M1' || label === 'W' || Boolean(option && dynamic));
+      if (editing) {
+        sample.type = 'button';
+        sample.dataset.field = key.field;
+        sample.onclick = () => selectOverlayKey(key);
+      }
       preview.append(sample);
     }
   }
+  selectOverlayKey(active);
+  if (focused) overlayBoard.querySelector('[aria-pressed=true]').focus({ preventScroll: true });
+  $('overlaySize').textContent = valid ? `Export size ${geometry.width} × ${geometry.height} px` : 'Check the export settings.';
 }
-$('configureOverlay').onclick = () => $('overlayDialog').showModal();
-$('overlayColor').oninput = updateOverlayPreview;
+
+function moveOverlayKey(column, row) {
+  const keys = inputOverlay.positionedKeys(overlayLayout);
+  const key = keys.find(item => item.field === selectedOverlayField);
+  if (key.column === column && key.row === row) return;
+  const occupied = keys.find(item => item.column === column && item.row === row);
+  const layout = Object.fromEntries(keys.map(item => [item.field, { column: item.column, row: item.row }]));
+  layout[key.field] = { column, row };
+  if (occupied) layout[occupied.field] = { column: key.column, row: key.row };
+  saveOverlayLayout(layout);
+}
+
+for (const id of ['overlayColumn', 'overlayRow']) $(id).onchange = () => {
+  const column = $('overlayColumn');
+  const row = $('overlayRow');
+  if (column.checkValidity() && row.checkValidity()) moveOverlayKey(column.valueAsNumber - 1, row.valueAsNumber - 1);
+  else selectOverlayKey(overlayKeys().find(key => key.field === selectedOverlayField));
+};
+for (const [, swatch, mode] of overlaySwatches) {
+  swatch.oninput = saveOverlayPreferences;
+  if (mode) mode.onchange = () => { swatch.disabled = mode.checked; saveOverlayPreferences(); };
+}
+for (const [, id] of overlayNumbers) $(id).oninput = saveOverlayPreferences;
+$('overlayFont').onchange = saveOverlayPreferences;
+$('overlayShape').onchange = saveOverlayPreferences;
+$('resetOverlayAppearance').onclick = () => {
+  const { keyWidth, quality } = readOverlayStyle();
+  applyOverlayStyle({ overlayStyle: { keyWidth, quality } });
+  saveOverlayPreferences();
+};
+
+overlayBoard.onpointerdown = event => {
+  const button = event.target.closest('button');
+  if (!button || event.button !== 0 || !event.isPrimary) return;
+  const key = overlayKeys().find(item => item.field === button.dataset.field);
+  const first = overlayBoard.children[0].getBoundingClientRect();
+  const stepX = overlayBoard.children[1].getBoundingClientRect().left - first.left;
+  const stepY = overlayBoard.children[inputOverlay.columns].getBoundingClientRect().top - first.top;
+  selectOverlayKey(key);
+  overlayDrag = { id: event.pointerId, key, x: event.clientX, y: event.clientY, stepX, stepY };
+  overlayBoard.setPointerCapture(event.pointerId);
+};
+function overlayDropCell(event) {
+  const { key, x, y, stepX, stepY } = overlayDrag;
+  const clamp = (value, limit) => Math.max(0, Math.min(limit - 1, value));
+  return { column: clamp(key.column + Math.round((event.clientX - x) / stepX), inputOverlay.columns),
+    row: clamp(key.row + Math.round((event.clientY - y) / stepY), inputOverlay.rows) };
+}
+function clearOverlayDrop() {
+  overlayBoard.querySelector('[data-target]')?.removeAttribute('data-target');
+}
+overlayBoard.onpointermove = event => {
+  if (overlayDrag?.id !== event.pointerId) return;
+  const { column, row } = overlayDropCell(event);
+  clearOverlayDrop();
+  overlayBoard.children[row * inputOverlay.columns + column].setAttribute('data-target', '');
+};
+overlayBoard.onpointerup = event => {
+  if (overlayDrag?.id !== event.pointerId) return;
+  const { column, row } = overlayDropCell(event);
+  overlayDrag = undefined;
+  clearOverlayDrop();
+  moveOverlayKey(column, row);
+};
+overlayBoard.onlostpointercapture = () => { overlayDrag = undefined; clearOverlayDrop(); };
+$('configureOverlay').onclick = () => { updateOverlayPreview(); $('overlayDialog').showModal(); };
+$('overlayShowPressed').oninput = updateOverlayPreview;
 $('overlayKeys').onchange = updateOverlayPreview;
 $('overlayExtra').onchange = updateOverlayPreview;
+applyOverlayStyle({ overlayStyle, overlayColor: preferences.overlayColor });
 updateOverlayPreview();
 
 let lastSession;
@@ -1825,9 +2046,13 @@ async function queue(overlayOnly) {
 }
 $('queue').onclick = () => queue(false);
 $('overlayOnly').onclick = () => queue(true);
+let lastQueueError;
 async function pollRenders() {
-  try { await refreshRenders(); }
-  catch (error) { message(error.message); }
+  try { await refreshRenders(); lastQueueError = undefined; }
+  catch (error) {
+    if (lastQueueError !== error.message) message(error.message);
+    lastQueueError = error.message;
+  }
   setTimeout(pollRenders, 2000);
 }
 drawPositions();

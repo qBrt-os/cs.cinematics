@@ -16,7 +16,8 @@ The queue shows the measured size of saved exports and the available space on th
 
 - **Output** can be MP4 or an image sequence. A separate EXR depth layer is optional.
 - **Concatenate clips** writes an additional joined MP4 and joined input overlay when enabled.
-- **Queue overlay only** exports green-screen input footage. The layout is **M1 W M2** above **A S D**, with optional Shift, Ctrl, and Space below. The demo must contain input samples.
+- **Configure overlay** lets you drag keys from the centered preset or enter their column and row. Choose rounded squares, squares, or circles. Borders and labels start with matching idle and pressed colors. You can customize both states for every key. Transparent fills reveal the green background. **Reset appearance** restores the default styling while preserving placement and export settings.
+- **Queue overlay only** exports a separate green-screen MP4 cropped to all enabled keys, including keys that only appear when pressed. To include it with a video render, enable **Export alongside the clip**. Increase **Key width** for a larger output or lower the overlay **Quality (CRF)** value to preserve more detail. The demo must contain input samples.
 - **Keep intermediate files** retains raw captures, separate audio, and diagnostics. Failed or stopped jobs preserve working files.
 - **Advanced render settings** includes TrueView, audio bitrate, FFmpeg encoder options such as `-g 120 -bf 2`, and CS2 launch flags such as `-nojoy -noborder`. TrueView depends on the demo data and game build. [Valve's TrueView notes](https://www.counter-strike.net/newsentry/578276333072678914)
 - **AV1 · AMD** requires AMD AV1 support in both the GPU and FFmpeg. Cinematics checks the encoder before capture.

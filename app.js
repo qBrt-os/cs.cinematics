@@ -12,6 +12,7 @@ const { ffmpegOptions, cs2LaunchOptions, validAppearance, appearanceKeys } = req
 const { listSkyboxes, skyboxPreview, installSkybox } = require('./src/skyboxes');
 const { readAppSettings, saveAppSettings, checkTools, toolPaths, activeToolPaths } = require('./src/app-settings');
 const { sizeRenderJobs } = require('./src/render-size');
+const inputOverlay = require('./public/input-overlay');
 
 const gameDir = path.resolve(path.dirname(activeToolPaths.cs2Path), '..', '..', 'csgo');
 const replayDir = path.join(gameDir, 'replays');
@@ -185,7 +186,7 @@ function importReference(id) {
 function validRenderSettings(settings) {
   const { width, height, fps, quality, audio, overlay = false, overlayOnly = false, warmup = 192,
     encoder = 'libx264', audioCodec = 'aac', output = 'video', overlayColor = '#ff0000',
-    overlayExtra = 'dynamic', overlayKeys = [], concatenate = false, keepIntermediate = false,
+    overlayExtra = 'dynamic', overlayKeys = [], overlayLayout = {}, overlayStyle = {}, concatenate = false, keepIntermediate = false,
     trueView, ffmpegArgs = '', launchArgs = '', audioBitrate = 256 } = settings || {};
   if (![width, height, fps, quality, warmup].every(Number.isInteger) || width % 2 || height % 2 ||
       width < 640 || width > 7680 || height < 360 || height > 4320 || fps < 24 || fps > 240 ||
@@ -196,13 +197,14 @@ function validRenderSettings(settings) {
       !Number.isInteger(audioBitrate) || audioBitrate < 64 || audioBitrate > 320 ||
       !/^#[0-9a-f]{6}$/i.test(overlayColor) || !['dynamic', 'always'].includes(overlayExtra) ||
       !Array.isArray(overlayKeys) || overlayKeys.some(key => !['shift', 'ctrl', 'space'].includes(key)) ||
+      !inputOverlay.validLayout(overlayLayout) || !inputOverlay.validStyle(overlayStyle) ||
       [audio, overlay, overlayOnly, concatenate, keepIntermediate].some(value => typeof value !== 'boolean')) {
     throw new Error('Invalid capture settings');
   }
   ffmpegOptions(ffmpegArgs);
   cs2LaunchOptions(launchArgs);
   return { width, height, fps, quality, audio, overlay, overlayOnly, warmup, encoder, audioCodec, output,
-    overlayColor, overlayExtra, overlayKeys, concatenate, keepIntermediate, trueView, ffmpegArgs, launchArgs, audioBitrate };
+    overlayColor, overlayExtra, overlayKeys, overlayLayout, overlayStyle, concatenate, keepIntermediate, trueView, ffmpegArgs, launchArgs, audioBitrate };
 }
 
 function checkConcatenation(sequences, settings) {

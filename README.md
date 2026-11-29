@@ -2,7 +2,7 @@
 
 Analyze Counter-Strike 2 replays, turn match moments into clips, and capture footage on Windows. Cinematics runs locally and works without an account.
 
-![Cinematics walkthrough showing animated radar playback and the clip timeline](docs/walkthrough.gif)
+![Cinematics walkthrough showing Players, Video generator, Cinematic, Render queue, and Settings](docs/walkthrough.gif)
 
 ## Quick start
 
@@ -20,6 +20,7 @@ For demo analysis and clip planning only, run `npm.cmd install` and then `npm.cm
 | **Video generator** | Create POV clips, edit the timeline, select capture settings, or export a separate input overlay. |
 | **Render queue** | Start or pause jobs, inspect clip results, and check saved file sizes. Exports go to `renders/`. |
 | **Cinematic** | Open the in-game editor for free-camera shots, camera paths, and manual recording. |
+| **Settings** | Check capture tool paths and adjust the workspace appearance. |
 
 ## Guides
 

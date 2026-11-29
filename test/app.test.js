@@ -36,7 +36,57 @@ test('input overlay keeps mouse buttons beside W and puts extra keys in their ow
   assert.deepEqual(labels(0), ['M1', 'W', 'M2']);
   assert.deepEqual(labels(1), ['A', 'S', 'D']);
   assert.deepEqual(labels(2), ['SHIFT', 'CTRL', 'SPACE']);
-  assert.notEqual(inputOverlay.pressedInk('#ffffff'), inputOverlay.pressedInk('#000000'));
+  const { left, top, columns, rows } = inputOverlay.bounds(inputOverlay.visibleKeys({}));
+  assert.equal(left * 2 + columns, inputOverlay.columns);
+  assert.equal(top * 2 + rows, inputOverlay.rows);
+  assert.deepEqual(inputOverlay.positionedKeys({ FIRE: { idleColor: '#334455' } }), inputOverlay.positionedKeys());
+});
+
+test('input overlay validates custom positions and crops to all enabled keys', () => {
+  const layout = { FORWARD: { column: 5, row: 3, idleColor: '#334455', pressedColor: '#abcdef' },
+    JUMP: { column: 7, row: 4 } };
+  assert.ok(inputOverlay.validLayout(layout));
+  assert.equal(inputOverlay.validLayout({ FORWARD: { column: 0, row: 0 } }), false);
+  assert.equal(inputOverlay.validLayout({ JUMP: { column: 9 } }), false);
+  assert.equal(inputOverlay.validLayout({ FIRE: { idleColor: 'invalid' } }), false);
+  const keys = inputOverlay.visibleKeys({ overlayLayout: layout });
+  assert.equal(keys.find(key => key.label === 'W').column, 5);
+  assert.equal(keys.find(key => key.label === 'W').pressedColor, undefined);
+  const { width, height } = inputOverlay.exportGeometry(keys, 1280, 720);
+  assert.deepEqual([width, height], [236, 158]);
+  const withSpace = inputOverlay.visibleKeys({ overlayLayout: layout, overlayKeys: ['space'] });
+  const expanded = inputOverlay.exportGeometry(withSpace, 1280, 720);
+  assert.deepEqual([expanded.width, expanded.height], [314, 196]);
+});
+
+test('overlay appearance and export resolution apply across all keys', () => {
+  const overlayStyle = { idleColor: 'transparent', borderColor: '#aabbcc', textColor: '#112233', font: 'Georgia',
+    borderWidth: 8, keyWidth: 128, quality: 14 };
+  assert.ok(inputOverlay.validStyle(overlayStyle));
+  assert.equal(inputOverlay.validStyle({ font: 'Georgia,other' }), false);
+  assert.equal(inputOverlay.validStyle({ borderWidth: -1 }), false);
+  assert.equal(inputOverlay.validStyle({ keyWidth: 513 }), false);
+  const style = inputOverlay.styleFor({ overlayStyle, overlayColor: '#dd9900' });
+  assert.deepEqual(inputOverlay.appearance(style, false), { fill: 'transparent', border: '#aabbcc', text: '#112233' });
+  assert.deepEqual(inputOverlay.appearance(style, true), { fill: '#dd9900', border: '#aabbcc', text: '#112233' });
+  const keys = inputOverlay.visibleKeys({});
+  const { width, height } = inputOverlay.exportGeometry(keys, 1280, 720, style);
+  assert.deepEqual([width, height], [444, 296]);
+});
+
+test('overlay defaults and legacy colors resolve to explicit idle and pressed styles', () => {
+  const defaults = inputOverlay.styleFor();
+  assert.deepEqual(inputOverlay.appearance(defaults, false), { fill: '#161d27', border: '#7e8ba0', text: '#f6f8fc' });
+  assert.deepEqual(inputOverlay.appearance(defaults, true), { fill: '#ff0000', border: '#7e8ba0', text: '#f6f8fc' });
+  assert.equal(defaults.shape, 'rounded');
+  assert.ok(inputOverlay.validStyle({ shape: 'square' }) && inputOverlay.validStyle({ shape: 'circle' }));
+  assert.equal(inputOverlay.validStyle({ shape: 'triangle' }), false);
+  const overlayStyle = { borderColor: '#aabbcc', textColor: '#aa2233', pressedBorderColor: '#123456', pressedTextColor: '#ffffff' };
+  assert.ok(inputOverlay.validStyle(overlayStyle));
+  assert.equal(inputOverlay.validStyle({ idleBorderColor: 'auto' }), false);
+  const style = inputOverlay.styleFor({ overlayStyle });
+  assert.deepEqual(inputOverlay.appearance(style, false), { fill: '#161d27', border: '#aabbcc', text: '#aa2233' });
+  assert.deepEqual(inputOverlay.appearance(style, true), { fill: '#ff0000', border: '#123456', text: '#ffffff' });
 });
 
 test('accepts encoding and launch options without handing control of input or output paths to them', () => {

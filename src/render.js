@@ -549,37 +549,31 @@ async function finalizeClip(rawVideo, audioFile, target, settings, signal) {
 async function renderOverlay(demo, sequence, settings, folder, signal) {
   const length = sequence.endTick - sequence.startTick;
   if (length > 230400) throw new Error('Input overlays are limited to one hour per sequence.');
-  const extra = new Set(settings.overlayKeys || []);
-  const keys = inputOverlay.keys.filter(key => !key.option || extra.has(key.option));
+  const keys = inputOverlay.visibleKeys(settings);
+  const style = inputOverlay.styleFor(settings);
   const ticks = Array.from({ length }, (_, index) => sequence.startTick + index);
   const samples = parseTicks(demo, keys.map(({ field }) => field), ticks, [sequence.povSteamId]);
   if (!samples.some(sample => keys.some(({ field }) => typeof sample[field] === 'boolean'))) {
     throw new Error('No input samples for the selected POV and tick range.');
   }
   const values = new Map(samples.map(sample => [sample.tick, sample]));
-  const { width, height, fps } = settings;
+  const { fps } = settings;
   const frameCount = Math.floor(length * fps / 64);
   if (frameCount < 1) throw new Error('Sequence is too short for this frame rate.');
-  const keyWidth = Math.round(Math.min(height / 21, width / 6));
-  const keyHeight = Math.round(keyWidth * 0.82);
-  const gap = Math.max(3, Math.round(keyWidth * 0.16));
-  const inset = keyWidth;
-  const rows = keys.some(key => key.option) ? 3 : 2;
-  const top = height - inset - rows * keyHeight - (rows - 1) * gap;
-  const radius = Math.round(keyHeight * 0.18);
-  const half = Math.round(radius / 2);
+  const { width, height, left, top, keyWidth, gap, outline, padding } =
+    inputOverlay.exportGeometry(keys, settings.width, settings.height, style);
+  const radius = Math.floor(keyWidth * inputOverlay.cornerRadius[style.shape]);
+  const half = Math.round(radius * 0.45);
   const shape = `m ${radius} 0 l ${keyWidth - radius} 0 b ${keyWidth - half} 0 ${keyWidth} ${half} ${keyWidth} ${radius} ` +
-    `l ${keyWidth} ${keyHeight - radius} b ${keyWidth} ${keyHeight - half} ${keyWidth - half} ${keyHeight} ${keyWidth - radius} ${keyHeight} ` +
-    `l ${radius} ${keyHeight} b ${half} ${keyHeight} 0 ${keyHeight - half} 0 ${keyHeight - radius} ` +
+    `l ${keyWidth} ${keyWidth - radius} b ${keyWidth} ${keyWidth - half} ${keyWidth - half} ${keyWidth} ${keyWidth - radius} ${keyWidth} ` +
+    `l ${radius} ${keyWidth} b ${half} ${keyWidth} 0 ${keyWidth - half} 0 ${keyWidth - radius} ` +
     `l 0 ${radius} b 0 ${half} ${half} 0 ${radius} 0`;
-  const accent = settings.overlayColor || '#ff0000';
   const assColor = hex => '&H' + hex.slice(1).match(/../g).reverse().join('') + '&';
-  const outline = Math.max(1, Math.round(keyWidth / 30));
   const lines = [
     '[Script Info]', 'ScriptType: v4.00+', `PlayResX: ${width}`, `PlayResY: ${height}`, 'ScaledBorderAndShadow: yes', '',
     '[V4+ Styles]',
     'Format: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,Bold,Italic,Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding',
-    'Style: Key,Segoe UI,20,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1',
+    `Style: Key,${style.font},20,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1`,
     '', '[Events]', 'Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text',
   ];
   const time = tick => {
@@ -595,19 +589,20 @@ async function renderOverlay(demo, sequence, settings, folder, signal) {
     const dynamic = settings.overlayExtra !== 'always' && option;
     let start = 0;
     let pressed = isPressed(ticks[0]);
-    const x = inset + column * (keyWidth + gap);
-    const y = top + row * (keyHeight + gap);
-    const size = Math.round(keyHeight * (option ? 0.36 : 0.54));
+    const x = padding + (column - left) * (keyWidth + gap);
+    const y = padding + (row - top) * (keyWidth + gap);
+    const size = Math.round(keyWidth * (option ? 0.29 : 0.44));
     for (let index = 1; index <= length; index++) {
       const value = isPressed(sequence.startTick + index);
       if (value === pressed && index < length) continue;
       if ((!dynamic || pressed) && time(start) !== time(index)) {
         const timing = `${time(start)},${time(index)},Key,,0,0,0,,`;
-        const fill = assColor(pressed ? accent : inputOverlay.fill);
-        const border = assColor(pressed ? inputOverlay.ink : inputOverlay.border);
-        const ink = assColor(pressed ? inputOverlay.pressedInk(accent) : inputOverlay.ink);
-        lines.push(`Dialogue: 0,${timing}{\\an7\\pos(${x},${y})\\bord${outline}\\1c${fill}\\3c${border}\\p1}${shape}`,
-          `Dialogue: 1,${timing}{\\an5\\pos(${x + keyWidth / 2},${y + keyHeight / 2})\\fs${size}\\1c${ink}}${label}`);
+        const { fill, border, text } = inputOverlay.appearance(style, pressed);
+        if (fill !== 'transparent' || outline) {
+          const paint = fill === 'transparent' ? '\\1a&HFF&' : `\\1c${assColor(fill)}`;
+          lines.push(`Dialogue: 0,${timing}{\\an7\\pos(${x},${y})\\bord${outline}${paint}\\3c${assColor(border)}\\p1}${shape}`);
+        }
+        lines.push(`Dialogue: 1,${timing}{\\an5\\pos(${x + keyWidth / 2},${y + keyWidth / 2})\\fs${size}\\1c${assColor(text)}}${label}`);
       }
       start = index;
       pressed = value;
@@ -619,7 +614,7 @@ async function renderOverlay(demo, sequence, settings, folder, signal) {
   const temp = path.join(folder, 'input-overlay.partial.mp4');
   await run(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-nostdin', '-n', '-f', 'lavfi', '-i',
     `color=c=0x00ff00:s=${width}x${height}:r=${fps}`, '-vf', 'ass=overlay.ass', '-frames:v', String(frameCount),
-    '-c:v', 'libx264', '-preset', 'fast', '-crf', String(settings.quality), '-pix_fmt', 'yuv420p',
+    '-c:v', 'libx264', '-preset', 'fast', '-crf', String(style.quality ?? settings.quality), '-pix_fmt', 'yuv420p',
     '-movflags', '+faststart', temp], { signal, cwd: folder, timeout: 120000 + length * 30 });
   await fs.rename(temp, target);
   return target;
