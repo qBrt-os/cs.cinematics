@@ -3,7 +3,6 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const os = require('node:os');
-const { planKills } = require('../app');
 const { captureCommands, captureSessions, hudCommands, radarCommands, killfeedCommands, deathNoticeLifetime, depthOfFieldCommands } = require('../src/render');
 const path = require('node:path');
 const { attachUtilityTargets, planClips } = require('../src/demo');
@@ -57,34 +56,34 @@ test('input overlay keeps mouse buttons beside W and puts extra keys in their ow
   const { left, top, columns, rows } = inputOverlay.bounds(inputOverlay.visibleKeys({}));
   assert.equal(left * 2 + columns, inputOverlay.columns);
   assert.equal(top * 2 + rows, inputOverlay.rows);
-  assert.deepEqual(inputOverlay.positionedKeys({ FIRE: { idleColor: '#334455' } }), inputOverlay.positionedKeys());
 });
 
 test('input overlay validates custom positions and crops to all enabled keys', () => {
-  const layout = { FORWARD: { column: 5, row: 3, idleColor: '#334455', pressedColor: '#abcdef' },
+  const layout = { FORWARD: { column: 6, row: 3 },
     JUMP: { column: 7, row: 4 } };
   assert.ok(inputOverlay.validLayout(layout));
-  assert.equal(inputOverlay.validLayout({ FORWARD: { column: 0, row: 0 } }), false);
+  assert.equal(inputOverlay.validLayout({ FORWARD: { column: 3, row: 2 } }), false);
   assert.equal(inputOverlay.validLayout({ JUMP: { column: 9 } }), false);
-  assert.equal(inputOverlay.validLayout({ FIRE: { idleColor: 'invalid' } }), false);
+  assert.equal(inputOverlay.validLayout({ FIRE: { idleColor: '#334455' } }), false);
   const keys = inputOverlay.visibleKeys({ overlayLayout: layout });
-  assert.equal(keys.find(key => key.label === 'W').column, 5);
-  assert.equal(keys.find(key => key.label === 'W').pressedColor, undefined);
+  assert.equal(keys.find(key => key.label === 'W').column, 6);
+  assert.equal(keys.find(key => key.label === 'M1').column, 3);
   const { width, height } = inputOverlay.exportGeometry(keys, 1280, 720);
-  assert.deepEqual([width, height], [236, 158]);
+  assert.deepEqual([width, height], [158, 80]);
   const withSpace = inputOverlay.visibleKeys({ overlayLayout: layout, overlayKeys: ['space'] });
   const expanded = inputOverlay.exportGeometry(withSpace, 1280, 720);
-  assert.deepEqual([expanded.width, expanded.height], [314, 196]);
+  assert.deepEqual([expanded.width, expanded.height], [196, 118]);
 });
 
 test('overlay appearance and export resolution apply across all keys', () => {
-  const overlayStyle = { idleColor: 'transparent', borderColor: '#aabbcc', textColor: '#112233', font: 'Georgia',
+  const overlayStyle = { idleColor: 'transparent', pressedColor: '#dd9900', idleBorderColor: '#aabbcc',
+    idleTextColor: '#112233', pressedBorderColor: '#aabbcc', pressedTextColor: '#112233', font: 'Georgia',
     borderWidth: 8, keyWidth: 128, quality: 14 };
   assert.ok(inputOverlay.validStyle(overlayStyle));
   assert.equal(inputOverlay.validStyle({ font: 'Georgia,other' }), false);
   assert.equal(inputOverlay.validStyle({ borderWidth: -1 }), false);
   assert.equal(inputOverlay.validStyle({ keyWidth: 513 }), false);
-  const style = inputOverlay.styleFor({ overlayStyle, overlayColor: '#dd9900' });
+  const style = inputOverlay.styleFor(overlayStyle);
   assert.deepEqual(inputOverlay.appearance(style, false), { fill: 'transparent', border: '#aabbcc', text: '#112233' });
   assert.deepEqual(inputOverlay.appearance(style, true), { fill: '#dd9900', border: '#aabbcc', text: '#112233' });
   const keys = inputOverlay.visibleKeys({});
@@ -92,17 +91,17 @@ test('overlay appearance and export resolution apply across all keys', () => {
   assert.deepEqual([width, height], [444, 296]);
 });
 
-test('overlay defaults and legacy colors resolve to explicit idle and pressed styles', () => {
+test('overlay defaults match both states and each color can be overridden', () => {
   const defaults = inputOverlay.styleFor();
   assert.deepEqual(inputOverlay.appearance(defaults, false), { fill: '#161d27', border: '#7e8ba0', text: '#f6f8fc' });
   assert.deepEqual(inputOverlay.appearance(defaults, true), { fill: '#ff0000', border: '#7e8ba0', text: '#f6f8fc' });
   assert.equal(defaults.shape, 'rounded');
   assert.ok(inputOverlay.validStyle({ shape: 'square' }) && inputOverlay.validStyle({ shape: 'circle' }));
   assert.equal(inputOverlay.validStyle({ shape: 'triangle' }), false);
-  const overlayStyle = { borderColor: '#aabbcc', textColor: '#aa2233', pressedBorderColor: '#123456', pressedTextColor: '#ffffff' };
+  const overlayStyle = { idleBorderColor: '#aabbcc', idleTextColor: '#aa2233', pressedBorderColor: '#123456', pressedTextColor: '#ffffff' };
   assert.ok(inputOverlay.validStyle(overlayStyle));
   assert.equal(inputOverlay.validStyle({ idleBorderColor: 'auto' }), false);
-  const style = inputOverlay.styleFor({ overlayStyle });
+  const style = inputOverlay.styleFor(overlayStyle);
   assert.deepEqual(inputOverlay.appearance(style, false), { fill: '#161d27', border: '#aabbcc', text: '#aa2233' });
   assert.deepEqual(inputOverlay.appearance(style, true), { fill: '#ff0000', border: '#123456', text: '#ffffff' });
 });
@@ -202,19 +201,22 @@ test('plans only real kills for the selected player and clamps the first tick', 
     { tick: 40, attacker_steamid: other, user_steamid: player },
     { tick: 50, attacker_steamid: player, user_steamid: player }
   ];
-  assert.deepEqual(planKills(events, player, 64, 32), [{
-    name: 'Kill 1: Target', startTick: 0, endTick: 62,
-    povSteamId: player, sourceTick: 30
+  const demo = { deaths: events.map(event => ({ ...event, weapon: 'ak47', total_rounds_played: 0 })) };
+  const options = { type: 'kills', players: [player], rounds: [1], weapons: ['ak47'], before: 64, after: 32, pov: 'player' };
+  assert.deepEqual(planClips(demo, options), [{
+    name: 'R1 · ak47', startTick: 0, endTick: 62,
+    povSteamId: player, sourceTick: 30, eventType: 'Kill', round: 1
   }]);
-  assert.throws(() => planKills(events, player, -1, 32));
+  assert.throws(() => planClips(demo, { ...options, before: -1 }));
 });
 
 test('groups nearby kills within one round and keeps its full padded tick range', () => {
   const player = '76561199236203064';
   const events = [71378, 71709, 71840, 72038, 72039].map((tick, index) => ({
-    tick, attacker_steamid: player, total_rounds_played: index < 4 ? 12 : 13,
+    tick, attacker_steamid: player, weapon: 'ak47', total_rounds_played: index < 4 ? 12 : 13,
   }));
-  const sequences = planKills(events, player, 128, 128, true);
+  const sequences = planClips({ deaths: events }, { type: 'kills', players: [player], rounds: [13, 14], weapons: ['ak47'],
+    before: 128, after: 128, pov: 'player' });
   assert.deepEqual(sequences.map(s => [s.startTick, s.endTick]), [[71250, 72166], [71911, 72167]]);
 });
 
@@ -240,27 +242,22 @@ test('uses the configured FFmpeg path and keeps sampling distinct from output FP
   assert(withDepth.includes('mirv_streams settings edit cinematicsdepthsampling fps 60'));
 });
 
-test('handles HUD modes and reads booleans from older jobs', () => {
+test('handles current HUD modes and independent audio controls', () => {
   const demoHud = ['cl_draw_only_deathnotices 0'];
   assert.deepEqual(hudCommands({}), demoHud);
-  assert.deepEqual(hudCommands({ deathNoticesOnly: true }), ['cl_draw_only_deathnotices 1']);
-  assert.deepEqual(hudCommands({ deathNoticesOnly: false }), demoHud);
-  assert.deepEqual(hudCommands({ hudMode: 'demo', deathNoticesOnly: true }), demoHud);
-  assert.deepEqual(hudCommands({ hudMode: 'player' }), demoHud);
-  assert.deepEqual(hudCommands({ hudMode: 'native', deathNoticesOnly: true }), ['cl_draw_only_deathnotices 0']);
+  assert.deepEqual(hudCommands({ hudMode: 'demo' }), demoHud);
+  assert.deepEqual(hudCommands({ hudMode: 'notices' }), ['cl_draw_only_deathnotices 1']);
   assert.deepEqual(hudCommands({ hudMode: 'native', muteMusic: true }), ['cl_draw_only_deathnotices 0', 'snd_musicvolume 0']);
   const muteCallouts = ['mirv_cvar_unhide_all', 'snd_setmixer VO vol 0', 'snd_setmixer voip vol 1',
     'mirv_cvar_unlock_sv_cheats', 'snd_remove_soundevent Announcer.CTWin.CS2_Classic',
     'snd_remove_soundevent Announcer.TWin.CS2_Classic', 'snd_remove_soundevent Announcer.RoundDraw.CS2_Classic'];
-  assert.deepEqual(hudCommands({ hudMode: 'notices', mutePlayerVoices: true }),
-    ['cl_draw_only_deathnotices 1', 'snd_voipvolume 0', ...muteCallouts]);
-  assert.deepEqual(hudCommands({ hudMode: 'native', mutePlayerVoices: true }),
+  assert.deepEqual(hudCommands({ hudMode: 'native', muteVoiceChat: true, muteGameCallouts: true }),
     ['cl_draw_only_deathnotices 0', 'snd_voipvolume 0', ...muteCallouts, 'mirv_pov_radio_audio 0']);
   assert.deepEqual(hudCommands({ hudMode: 'native', muteVoiceChat: true }),
     ['cl_draw_only_deathnotices 0', 'snd_voipvolume 0']);
   assert.deepEqual(hudCommands({ hudMode: 'notices', muteGameCallouts: true }),
     ['cl_draw_only_deathnotices 1', ...muteCallouts]);
-  assert.deepEqual(hudCommands({ hudMode: 'native', mutePlayerVoices: true, muteVoiceChat: false }),
+  assert.deepEqual(hudCommands({ hudMode: 'native', muteGameCallouts: true }),
     ['cl_draw_only_deathnotices 0', ...muteCallouts, 'mirv_pov_radio_audio 0']);
   assert.deepEqual(radarCommands({ hudMode: 'demo', hideRadar: true }), []);
   assert(radarCommands({ hudMode: 'native', hideRadar: false }).includes('cl_drawhud_force_radar 0'));

@@ -19,14 +19,11 @@ function readAppSettings() {
 }
 
 function toolPaths(settings) {
-  const portable = path.join(workspace, '.tools', 'ffmpeg', 'bin', 'ffmpeg.exe');
-  const legacy = path.join(process.env.LOCALAPPDATA || '', 'Programs', 'cs.chrono', 'ffmpeg', 'bin', 'ffmpeg.exe');
   const defaultGame = path.join(process.env['PROGRAMFILES(X86)'] || 'C:\\Program Files (x86)',
     'Steam', 'steamapps', 'common', 'Counter-Strike Global Offensive', 'game', 'bin', 'win64', 'cs2.exe');
   return {
     cs2Path: process.env.CINEMATICS_CS2 || settings.cs2Path || defaultGame,
-    ffmpegPath: process.env.CINEMATICS_FFMPEG || settings.ffmpegPath ||
-      (!fs.existsSync(portable) && fs.existsSync(legacy) ? legacy : portable),
+    ffmpegPath: process.env.CINEMATICS_FFMPEG || settings.ffmpegPath || path.join(workspace, '.tools', 'ffmpeg', 'bin', 'ffmpeg.exe'),
     hlaePath: process.env.CINEMATICS_HLAE || settings.hlaePath || path.join(workspace, '.tools', 'hlae-2.193.2', 'HLAE.exe'),
   };
 }

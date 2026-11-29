@@ -6,8 +6,6 @@ Import a local `.dem` or select an installed Steam replay. In **Players**, choos
 
 In **Video generator → Create clips**, choose players, rounds, event types, timing, and POV. Nearby kills and deaths with the same POV can be grouped within a round. Full-round clips start after freeze time and end when the player dies or the round ends. Use the timeline or clip table to edit or merge compatible clips. Apply clip settings to selected clips, a group, or the whole project.
 
-**Import POV sequences** reads local CS.Chrono player-POV jobs and applies supported settings. The importer lists recognized settings it cannot apply.
-
 ## Rendering and the queue
 
 Close any existing CS2 session before starting a capture. Add your clips to the queue and choose **Start** for one job or **Start queue** for the batch. **Pause after job** lets the current job finish. **Remove** hides a job and keeps its files. Use **Clip results** to find individual outputs.

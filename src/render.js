@@ -47,20 +47,18 @@ const hidePlaybackHud = [
   'mirv_panorama panelStyle panelClassName=CSGOHudDemoPlayback opacity=0',
 ];
 
-const radioMuted = sequence => Boolean(sequence.muteGameCallouts ?? sequence.mutePlayerVoices);
 const roundRadioEvents = ['CTWin', 'TWin', 'RoundDraw'].map(result => `Announcer.${result}.CS2_Classic`);
 
-function hudCommands(sequence) {
-  const mode = sequence.hudMode ?? (sequence.deathNoticesOnly === true ? 'notices' : 'demo');
-  const commands = [`cl_draw_only_deathnotices ${Number(mode === 'notices')}`];
-  if (sequence.muteMusic) commands.push('snd_musicvolume 0');
-  if (sequence.muteVoiceChat ?? sequence.mutePlayerVoices) commands.push('snd_voipvolume 0');
-  if (radioMuted(sequence)) {
+function hudCommands({ hudMode, muteMusic, muteVoiceChat, muteGameCallouts }) {
+  const commands = [`cl_draw_only_deathnotices ${Number(hudMode === 'notices')}`];
+  if (muteMusic) commands.push('snd_musicvolume 0');
+  if (muteVoiceChat) commands.push('snd_voipvolume 0');
+  if (muteGameCallouts) {
     // The voice mixer reads group volume. VO also matches voip, whose default gain is 1.
     commands.push('mirv_cvar_unhide_all', 'snd_setmixer VO vol 0', 'snd_setmixer voip vol 1');
     commands.push('mirv_cvar_unlock_sv_cheats',
       ...roundRadioEvents.map(event => `snd_remove_soundevent ${event}`));
-    if (mode === 'native') commands.push('mirv_pov_radio_audio 0');
+    if (hudMode === 'native') commands.push('mirv_pov_radio_audio 0');
   }
   return commands;
 }
@@ -372,7 +370,7 @@ function captureSessions(attempts, warmup) {
       ? killfeedCommands(sequence.killfeedPlayerIds, sequence.hideAssists).join('\n') : undefined;
     const carryFeed = filter !== undefined && filter === previousFilter;
     // Removed sound events only return in a fresh CS2 session.
-    if (index > 0 && radioMuted(attempts[index - 1].sequence) && !radioMuted(sequence)) {
+    if (index > 0 && attempts[index - 1].sequence.muteGameCallouts && !sequence.muteGameCallouts) {
       sessions.push({ first, end: index, initialFeedTick });
       first = index;
       initialFeedTick = carryFeed ? feedTick : undefined;
@@ -507,11 +505,6 @@ async function* renderClipSession(demo, attempts, settings, folder, signal, prog
   }
 }
 
-async function renderClip(demo, sequence, settings, folder, signal, progress) {
-  for await (const result of renderClips(demo, [{ sequence, folder }], settings, folder, signal,
-    (_index, message) => progress(message))) return { file: result.file, depth: result.depth };
-}
-
 async function finalizeCapturedClip({ sequence, folder, raw, rawVideo, duration }, settings, signal, progress, reportsFolder) {
   const frames = settings.output === 'frames';
   const audioEnabled = sequence.recordAudio ?? settings.audio;
@@ -592,7 +585,7 @@ async function renderOverlay(demo, sequence, settings, folder, signal) {
   const length = sequence.endTick - sequence.startTick;
   if (length > 230400) throw new Error('Input overlays are limited to one hour per sequence.');
   const keys = inputOverlay.visibleKeys(settings);
-  const style = inputOverlay.styleFor(settings);
+  const style = inputOverlay.styleFor(settings.overlayStyle);
   const ticks = Array.from({ length }, (_, index) => sequence.startTick + index);
   const samples = parseTicks(demo, keys.map(({ field }) => field), ticks, [sequence.povSteamId]);
   if (!samples.some(sample => keys.some(({ field }) => typeof sample[field] === 'boolean'))) {
@@ -674,4 +667,4 @@ async function concatenateClips(files, folder, name, signal) {
   return target;
 }
 
-module.exports = { renderClip, renderClips, finalizeClip, renderOverlay, probe, captureCommands, captureSessions, configureHlaeFfmpeg, configureGraphicsSession, cinematicSession, finalizeCinematicTake, concatenateClips, hudCommands, radarCommands, killfeedCommands, deathNoticeLifetime, depthOfFieldCommands, depthOfFieldPresets, nativeHudStatus, videoCodecs };
+module.exports = { renderClips, finalizeClip, renderOverlay, probe, captureCommands, captureSessions, configureHlaeFfmpeg, configureGraphicsSession, cinematicSession, finalizeCinematicTake, concatenateClips, hudCommands, radarCommands, killfeedCommands, deathNoticeLifetime, depthOfFieldCommands, depthOfFieldPresets, nativeHudStatus, videoCodecs };

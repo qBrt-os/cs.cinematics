@@ -14,7 +14,7 @@ Cinematics is a local Windows x64 app for analyzing CS2 demos, planning clips, a
 ## Changes and verification
 
 - Run `npm.cmd test` after code or setup changes. The tests use the installed Node dependencies and run without Steam, HLAE, or FFmpeg. Use `npm.cmd start` to check the browser workflow.
-- Keep demo import and clip planning usable with just the Node dependencies. Treat Steam and the capture tools as optional until a feature needs them. Preserve compatibility with saved projects and presets when changing clip settings.
+- Keep demo import and clip planning usable with just the Node dependencies. Treat Steam and the capture tools as optional until a feature needs them. Use the current project, preset, and settings formats directly.
 - When changing setup, check a fresh Windows checkout and a second run. Keep tool archives pinned by URL and SHA-256. Verify downloads before replacing an installation and preserve any files that setup replaces.
 - When updating Native player HUD, update the archive and DLL hashes in `setup.ps1`, the DLL hash and verified Steam build in `src/render.js`, and the compatibility instructions in `docs/setup.md`. Keep the build and hash checks in place.
 - Verify changes that affect in-game rendering with a local demo and a compatible CS2 install when available. Report which checks used fixtures and whether live capture completed.

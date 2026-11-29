@@ -20,10 +20,8 @@ const inputOverlay = {
   fonts: ['Segoe UI', 'Arial', 'Calibri', 'Consolas', 'Georgia', 'Verdana'],
   cornerRadius: { rounded: 0.18, square: 0, circle: 0.5 },
   positionedKeys(layout = {}) {
-    // Earlier saved moves only stored overrides, relative to the top-left defaults.
-    const centered = !Object.values(layout).some(key => Number.isInteger(key?.column) || Number.isInteger(key?.row));
-    const left = centered ? Math.floor((this.columns - 3) / 2) : 0;
-    const top = centered ? Math.floor((this.rows - 2) / 2) : 0;
+    const left = Math.floor((this.columns - 3) / 2);
+    const top = Math.floor((this.rows - 2) / 2);
     return this.keys.map(key => {
       const { column = key.column + left, row = key.row + top } = layout[key.field] ?? {};
       return { ...key, column, row };
@@ -34,10 +32,9 @@ const inputOverlay = {
     for (const [field, key] of Object.entries(layout)) {
       if (!this.keys.some(item => item.field === field) || !key || typeof key !== 'object' || Array.isArray(key)) return false;
       for (const [name, value] of Object.entries(key)) {
-        if (name === 'column' || name === 'row') {
-          const limit = name === 'column' ? this.columns : this.rows;
-          if (!Number.isInteger(value) || value < 0 || value >= limit) return false;
-        } else if (!['idleColor', 'pressedColor'].includes(name) || typeof value !== 'string' || !colorPattern.test(value)) return false;
+        if (name !== 'column' && name !== 'row') return false;
+        const limit = name === 'column' ? this.columns : this.rows;
+        if (!Number.isInteger(value) || value < 0 || value >= limit) return false;
       }
     }
     const cells = this.positionedKeys(layout).map(({ column, row }) => row * this.columns + column);
@@ -46,14 +43,10 @@ const inputOverlay = {
   visibleKeys({ overlayLayout, overlayKeys = [] }) {
     return this.positionedKeys(overlayLayout).filter(key => !key.option || overlayKeys.includes(key.option));
   },
-  styleFor({ overlayStyle = {}, overlayColor = '#ff0000' } = {}) {
-    const { borderColor = 'auto', textColor = 'auto', ...style } = overlayStyle;
-    const { idleColor = this.fill, pressedColor = overlayColor } = style;
-    return { idleColor, pressedColor, font: this.fonts[0], shape: 'rounded',
-      idleBorderColor: borderColor === 'auto' ? this.border : borderColor,
-      pressedBorderColor: borderColor === 'auto' ? this.border : borderColor,
-      idleTextColor: textColor === 'auto' ? this.ink : textColor,
-      pressedTextColor: textColor === 'auto' ? this.ink : textColor,
+  styleFor(style = {}) {
+    return { idleColor: this.fill, pressedColor: '#ff0000', font: this.fonts[0], shape: 'rounded',
+      idleBorderColor: this.border, pressedBorderColor: this.border,
+      idleTextColor: this.ink, pressedTextColor: this.ink,
       ...style };
   },
   validStyle(style) {
@@ -64,7 +57,6 @@ const inputOverlay = {
         case 'idleColor': case 'pressedColor': return value === 'transparent' || (typeof value === 'string' && colorPattern.test(value));
         case 'idleBorderColor': case 'pressedBorderColor': case 'idleTextColor': case 'pressedTextColor':
           return typeof value === 'string' && colorPattern.test(value);
-        case 'borderColor': case 'textColor': return value === 'auto' || (typeof value === 'string' && colorPattern.test(value));
         case 'font': return this.fonts.includes(value);
         case 'shape': return typeof value === 'string' && Object.hasOwn(this.cornerRadius, value);
         case 'borderWidth': return number(value, 0, 24);

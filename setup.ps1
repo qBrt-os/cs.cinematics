@@ -98,7 +98,7 @@ try {
         Install-ToolFolder $stagedFfmpeg $ffmpeg
     }
 
-    node.exe -e "const hud = require('./render').nativeHudStatus(); console.log(hud.available ? 'Native player HUD is ready.' : hud.reason)"
+    node.exe -e "const hud = require('./src/render').nativeHudStatus(); console.log(hud.available ? 'Native player HUD is ready.' : hud.reason)"
     if ($LASTEXITCODE -ne 0) { throw 'Could not check the Native player HUD installation. See the error above.' }
     Write-Host 'Setup complete. Open Start Cinematics.cmd to launch the app.'
 } finally {
