@@ -5,12 +5,13 @@ const { execFile } = require('node:child_process');
 const { pipeline } = require('node:stream/promises');
 const { randomUUID } = require('node:crypto');
 const { parseEvent } = require('@laihoe/demoparser2');
-const { renderClips, renderOverlay, cinematicSession, concatenateClips, depthOfFieldPresets, nativeHudStatus, videoCodecs } = require('./render');
-const { analyzeDemo, planClips, positionsAt, radarReplay, actionGapTicks } = require('./demo');
-const { createMapReader } = require('./maps');
-const { ffmpegOptions, cs2LaunchOptions, validAppearance, appearanceKeys } = require('./capture-options');
-const { listSkyboxes, skyboxPreview, installSkybox } = require('./skyboxes');
-const { readAppSettings, saveAppSettings, checkTools, toolPaths, activeToolPaths } = require('./app-settings');
+const { renderClips, renderOverlay, cinematicSession, concatenateClips, depthOfFieldPresets, nativeHudStatus, videoCodecs } = require('./src/render');
+const { analyzeDemo, planClips, positionsAt, radarReplay, actionGapTicks } = require('./src/demo');
+const { createMapReader } = require('./src/maps');
+const { ffmpegOptions, cs2LaunchOptions, validAppearance, appearanceKeys } = require('./src/capture-options');
+const { listSkyboxes, skyboxPreview, installSkybox } = require('./src/skyboxes');
+const { readAppSettings, saveAppSettings, checkTools, toolPaths, activeToolPaths } = require('./src/app-settings');
+const { sizeRenderJobs } = require('./src/render-size');
 
 const gameDir = path.resolve(path.dirname(activeToolPaths.cs2Path), '..', '..', 'csgo');
 const replayDir = path.join(gameDir, 'replays');
@@ -246,19 +247,6 @@ function writeRenderJob(job) {
   fs.renameSync(temp, path.join(dir, 'job.json'));
 }
 
-function estimateRenderBytes({ settings, sequences }) {
-  const { width, height, fps, output, overlayOnly, overlay, concatenate } = settings;
-  return Math.ceil(sequences.reduce((total, clip) => {
-    const frames = Math.ceil((clip.endTick - clip.startTick) / 64 * fps);
-    // A quality-based encode has no fixed bitrate. Use 8 Mbps at 1080p60 as a planning estimate.
-    const compressed = width * height * frames * 8_000_000 / (1920 * 1080 * 60 * 8);
-    const images = width * height * frames * 4;
-    const video = overlayOnly ? 0 : output === 'frames' ? images : compressed;
-    return total + (video + (overlay || overlayOnly ? compressed : 0)) * (concatenate && sequences.length > 1 ? 2 : 1) +
-      (!overlayOnly && clip.recordDepth ? images : 0);
-  }, 0));
-}
-
 async function removeRenderIntermediates(folder, intermediates) {
   const root = await fs.promises.realpath(folder);
   if (path.relative(path.resolve(folder), root)) throw new Error('The render folder redirects to another location.');
@@ -389,12 +377,12 @@ async function request(req, res) {
     if (req.method === 'POST' && req.headers.origin && req.headers.origin !== `http://${req.headers.host}`)
       return json(res, 403, { error: 'Invalid origin' });
     if (req.method === 'GET' && url.pathname === '/') {
-      const html = fs.readFileSync(path.join(__dirname, 'index.html'));
+      const html = fs.readFileSync(path.join(__dirname, 'public', 'index.html'));
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': html.length });
       return res.end(html);
     }
     if (req.method === 'GET' && url.pathname === '/input-overlay.js') {
-      const script = fs.readFileSync(path.join(__dirname, 'input-overlay.js'));
+      const script = fs.readFileSync(path.join(__dirname, 'public', 'input-overlay.js'));
       res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Content-Length': script.length });
       return res.end(script);
     }
@@ -469,7 +457,13 @@ async function request(req, res) {
       const tick = Number(url.searchParams.get('tick'));
       if (!Number.isInteger(tick) || tick < 0 || tick > 2147483647) throw new Error('Invalid event tick');
       const demo = validDemo(url.searchParams.get('path') || '');
-      return json(res, 200, url.pathname === '/api/positions' ? positionsAt(demo, tick) : radarReplay(demo, tick));
+      if (url.pathname === '/api/positions') return json(res, 200, positionsAt(demo, tick));
+      const start = Number(url.searchParams.get('start') ?? Math.max(0, tick - 3 * 64));
+      const end = Number(url.searchParams.get('end') ?? Math.min(2147483647, tick + 2 * 64));
+      if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || start > tick || end < tick || end > 2147483647) {
+        throw new Error('Invalid radar replay range');
+      }
+      return json(res, 200, radarReplay(demo, tick, start, end));
     }
     if (req.method === 'POST' && url.pathname === '/api/clips') {
       const input = await bodyJson(req);
@@ -515,7 +509,7 @@ async function request(req, res) {
     }
     if (req.method === 'GET' && url.pathname === '/api/renders') {
       const session = cinematic && { status: cinematic.status, message: cinematic.message, folder: cinematic.folder };
-      const jobs = getRenderJobs().map(job => ({ ...job, estimatedBytes: estimateRenderBytes(job) }));
+      const jobs = sizeRenderJobs(getRenderJobs(), renderDir);
       const disk = fs.statfsSync(fs.existsSync(renderDir) ? renderDir : __dirname);
       return json(res, 200, { jobs, active: activeRender?.id, runningQueue: activeRender?.batch,
         pauseRequested: activeRender?.pauseRequested, queuePaused, freeBytes: disk.bavail * disk.bsize, cinematic: session });

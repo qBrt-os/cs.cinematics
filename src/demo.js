@@ -153,13 +153,14 @@ function positionsAt(demo, tick) {
     .filter(player => Number.isFinite(player.X) && Number.isFinite(player.Y) && player.health > 0);
 }
 
-function radarReplay(demo, tick) {
-  const start = Math.max(0, tick - 3 * 64);
-  const end = Math.min(2147483647, tick + 2 * 64);
-  const ticks = Array.from({ length: Math.floor((end - start) / 4) + 1 }, (_, index) => start + index * 4);
-  if (!ticks.includes(tick)) ticks.push(tick);
-  const frames = new Map(ticks.sort((a, b) => a - b).map(tick => [tick, []]));
-  for (const player of parseTicks(demo, ['X', 'Y', 'team_num', 'health'], ticks)) {
+function radarReplay(demo, tick, start = Math.max(0, tick - 3 * 64), end = Math.min(2147483647, tick + 2 * 64)) {
+  end = Math.min(end, demoDuration(demo, fs.statSync(demo).size) ?? end);
+  if (end < start) return { frames: [], events: [] };
+  const step = Math.max(4, Math.ceil((end - start) / 4800));
+  const ticks = Array.from({ length: Math.floor((end - start) / step) + 1 }, (_, index) => start + index * step);
+  const samples = [...new Set([...ticks, tick, end])].filter(at => at >= start && at <= end).sort((a, b) => a - b);
+  const frames = new Map(samples.map(at => [at, []]));
+  for (const player of parseTicks(demo, ['X', 'Y', 'team_num', 'health'], samples)) {
     if (Number.isFinite(player.X) && Number.isFinite(player.Y) && player.health > 0) {
       frames.get(player.tick)?.push(player);
     }
@@ -168,7 +169,7 @@ function radarReplay(demo, tick) {
     .filter(event => event.tick >= start && event.tick <= end)
     .map(event => event.event_name === 'weapon_fire' ? { tick: event.tick, shooter: event.user_steamid } :
       { tick: event.tick, shooter: event.attacker_steamid, victim: event.user_steamid, damage: event.dmg_health });
-  return { frames: [...frames].filter(([, players]) => players.length), events };
+  return { frames: [...frames], events };
 }
 
 module.exports = { analyzeDemo, attachUtilityTargets, mergeCloseClips, planClips, positionsAt, radarReplay, actionGapTicks };

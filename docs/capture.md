@@ -1,0 +1,49 @@
+# Capture guide
+
+## Demos and clips
+
+Import a local `.dem` or select an installed Steam replay. In **Players**, choose a player and select a kill, death, or utility event. The radar starts automatically before the selected moment and plays through the last listed event for that player and event type in the same round. Pause or scrub with the replay slider. Demos without a supported map overview still show relative player positions.
+
+In **Video generator → Create clips**, choose players, rounds, event types, timing, and POV. Nearby kills and deaths with the same POV can be grouped within a round. Full-round clips start after freeze time and end when the player dies or the round ends. Use the timeline or clip table to edit or merge compatible clips. Apply clip settings to selected clips, a group, or the whole project.
+
+**Import POV sequences** reads local CS.Chrono player-POV jobs and applies supported settings. The importer lists recognized settings it cannot apply.
+
+## Rendering and the queue
+
+Close any existing CS2 session before starting a capture. Add your clips to the queue and choose **Start** for one job or **Start queue** for the batch. **Pause after job** lets the current job finish. **Remove** hides a job and keeps its files. Use **Clip results** to find individual outputs.
+
+The queue shows the measured size of saved exports and the available space on the render drive.
+
+- **Output** can be MP4 or an image sequence. A separate EXR depth layer is optional.
+- **Concatenate clips** writes an additional joined MP4 and joined input overlay when enabled.
+- **Queue overlay only** exports green-screen input footage. The layout is **M1 W M2** above **A S D**, with optional Shift, Ctrl, and Space below. The demo must contain input samples.
+- **Keep intermediate files** retains raw captures, separate audio, and diagnostics. Failed or stopped jobs preserve working files.
+- **Advanced render settings** includes TrueView, audio bitrate, FFmpeg encoder options such as `-g 120 -bf 2`, and CS2 launch flags such as `-nojoy -noborder`. TrueView depends on the demo data and game build. [Valve's TrueView notes](https://www.counter-strike.net/newsentry/578276333072678914)
+- **AV1 · AMD** requires AMD AV1 support in both the GPU and FFmpeg. Cinematics checks the encoder before capture.
+
+Failed MP4 attempts report the failing stage and keep FFmpeg's log if the encoder started.
+
+## HUD, audio, and appearance
+
+**Demo HUD** uses the standard CS2 replay layout. **Native player HUD** adds the optional pinned HLAE fork and can hide the radar. [HUD compatibility](setup.md#native-player-hud)
+
+**Interface** controls assists, death notice duration, and kill feed player filtering. **Permanent death notices** carries the feed across consecutive clips with the same filter. Cinematics can fast-forward gaps at up to 8×, then return to normal speed for the next clip.
+
+**Recording** can mute voice chat, radio, and music separately. Radio muting includes round-win announcements. When a following clip needs radio again, Cinematics opens a fresh CS2 session.
+
+**Visual** has motion blur, FOV, and depth-of-field presets. Near depth-of-field blur works alongside a blur preset. **Environment** controls fog and sky, cloud, smoke, and X-ray colors in CS2. The skybox gallery has stock materials and in-game previews. Custom packs need compiled `.vmat_c` and `.vtex_c` files built for `materials/skybox/cinematics/PACK_NAME/` and can include a PNG preview. [HLAE sky controls](https://github.com/advancedfx/advancedfx/wiki/Source2%3Amirv_sky) · [HLAE color controls](https://github.com/advancedfx/advancedfx/wiki/Source2%3Amirv_colors)
+
+## Cinematic editor
+
+Choose **Cinematic → Open editor** after setting the start tick and POV. Use these controls inside CS2:
+
+| Keys | Action |
+| --- | --- |
+| F2 / F3 / F4 | Cycle appearance presets, change POV, or toggle playback |
+| F5 / F6 | Add a camera keyframe or preview the path |
+| F7 / F8 | Start or finish recording |
+| F9 | Enter free camera |
+| F10 / F11 | Jump to the previous or next replay moment |
+| F12 | Print session status in the CS2 console |
+
+Save the path with `mirv_campath save "C:/path/to/camera.xml"`, then load the XML from a clip's Visual settings. Finish recording before closing the editor. [HLAE camera paths](https://github.com/advancedfx/advancedfx/wiki/Source:mirv_campath)

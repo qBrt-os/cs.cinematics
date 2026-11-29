@@ -193,7 +193,7 @@
           <div class="row actions"><h3>Radar</h3><div class="row"><button id="previousEvent" class="secondary" aria-label="Previous event" disabled>←</button><button id="nextEvent" class="secondary" aria-label="Next event" disabled>→</button></div></div>
           <canvas id="positions" class="chart" width="640" height="640" aria-label="Top-down player positions at the selected event"></canvas>
           <div class="row">
-            <button id="playRadar" class="secondary" disabled>Play moment</button>
+            <button id="playRadar" class="secondary" disabled>Play replay</button>
             <label>Replay position<input id="radarTime" type="range" min="0" max="0" step="1" value="0" disabled></label>
           </div>
           <label>Zoom<input id="radarZoom" type="range" min="1" max="3" step="0.1" value="1"></label>
@@ -552,7 +552,7 @@ function drawPositions(players = lastPositions) {
 function stopRadar() {
   cancelAnimationFrame(radarAnimation);
   radarAnimation = undefined;
-  $('playRadar').textContent = radarReplay ? 'Play replay' : 'Play moment';
+  $('playRadar').textContent = 'Play replay';
 }
 function resetRadar() {
   radarReplay = undefined;
@@ -574,29 +574,7 @@ $('radarTime').oninput = () => {
   stopRadar();
   radarFrame(Number($('radarTime').value));
 };
-$('playRadar').onclick = async () => {
-  if (radarAnimation !== undefined) return stopRadar();
-  const request = positionRequest;
-  if (!radarReplay) {
-    $('playRadar').disabled = true;
-    try {
-      const event = eventsForPlayer[activeEvent];
-      const data = await api('/api/radar-replay?' + new URLSearchParams({ path: current.demo, tick: event.tick }));
-      if (request !== positionRequest) return;
-      if (!data.frames.length) throw new Error('This moment has no recorded player positions.');
-      radarReplay = data;
-      const control = $('radarTime');
-      control.min = data.frames[0][0];
-      control.max = data.frames.at(-1)[0];
-      control.value = control.min;
-      control.disabled = false;
-    } catch (error) {
-      if (request === positionRequest) message(error.message);
-      return;
-    } finally {
-      if (request === positionRequest) $('playRadar').disabled = false;
-    }
-  }
+function playRadar() {
   const control = $('radarTime');
   const end = Number(control.max);
   const from = Number(control.value) === end ? Number(control.min) : Number(control.value);
@@ -609,6 +587,10 @@ $('playRadar').onclick = async () => {
     else radarAnimation = requestAnimationFrame(animate);
   };
   radarAnimation = requestAnimationFrame(animate);
+}
+$('playRadar').onclick = () => {
+  if (radarAnimation !== undefined) stopRadar();
+  else if (radarReplay) playRadar();
 };
 async function selectEvent(index) {
   const event = eventsForPlayer[index];
@@ -618,22 +600,37 @@ async function selectEvent(index) {
   const demo = current.demo;
   const request = ++positionRequest;
   resetRadar();
-  $('playRadar').disabled = false;
+  $('playRadar').disabled = true;
+  $('positionLabel').textContent = 'Loading round replay…';
   $('previousEvent').disabled = index <= 0;
   $('nextEvent').disabled = index === eventsForPlayer.length - 1;
   for (const row of $('kills').querySelectorAll('.event-row')) {
     row.setAttribute('aria-selected', Number(row.dataset.eventIndex) === index);
   }
   $('cinematicTick').value = tick;
+  const round = event.total_rounds_played;
+  const last = Number.isInteger(round) ? eventsForPlayer.findLast(item => item.total_rounds_played === round).tick : tick;
+  const roundEnd = Number.isInteger(round) ? current.rounds.find(item => item.round === round + 1 && item.tick >= last)?.tick : undefined;
+  const start = Math.max(0, tick - 3 * 64);
+  const end = Math.min(last + 2 * 64, roundEnd ?? Infinity, current.durationTicks ?? 2147483647);
   try {
-    const positions = await api('/api/positions?' + new URLSearchParams({ path: demo, tick }));
-    if (request !== positionRequest || radarReplay) return;
-    drawPositions(positions);
-    const location = [Number.isInteger(event.total_rounds_played) && `Round ${event.total_rounds_played + 1}`,
-      `tick ${tick.toLocaleString()}`].filter(Boolean).join(' · ');
-    $('positionLabel').textContent = positions.length ? `${location} · Blue CT / Amber T` :
-      `${location} · No living player positions`;
-  } catch (error) { if (request === positionRequest) message(error.message); }
+    const data = await api('/api/radar-replay?' + new URLSearchParams({ path: demo, tick, start, end: Math.max(tick, end) }));
+    if (request !== positionRequest) return;
+    if (!data.frames.some(([, players]) => players.length)) throw new Error('This part of the demo has no recorded player positions.');
+    radarReplay = data;
+    const control = $('radarTime');
+    control.min = data.frames[0][0];
+    control.max = data.frames.at(-1)[0];
+    control.disabled = false;
+    $('playRadar').disabled = false;
+    radarFrame(Number(control.min));
+    playRadar();
+  } catch (error) {
+    if (request === positionRequest) {
+      drawPositions([]);
+      $('positionLabel').textContent = error.message;
+    }
+  }
 }
 $('radarZoom').oninput = () => drawPositions();
 $('previousEvent').onclick = () => selectEvent(activeEvent - 1);
@@ -1727,7 +1724,11 @@ $('openCinematicFolder').onclick = () => openOutput('cinematic');
 
 let lastJobs;
 const renderDetails = new Set();
-const diskLabel = bytes => bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1024 ** 2))} MB`;
+function diskLabel(bytes) {
+  if (bytes < 1000) return `${bytes} B`;
+  const units = bytes >= 1e9 ? [1e9, 'GB'] : bytes >= 1e6 ? [1e6, 'MB'] : [1e3, 'KB'];
+  return `${Number((bytes / units[0]).toPrecision(3))} ${units[1]}`;
+}
 async function refreshRenders() {
   const { jobs, active, runningQueue, pauseRequested, queuePaused, freeBytes, cinematic } = await api('/api/renders');
   lastSession = cinematic;
@@ -1749,7 +1750,8 @@ async function refreshRenders() {
   for (const job of jobs) {
     const row = $('renders').insertRow();
     const type = job.settings.overlayOnly ? 'Overlay' : job.settings.output === 'frames' ? 'Image sequence' : 'Video';
-    row.insertCell().textContent = `${type} · ${job.sequences.length} clips · estimated ${diskLabel(job.estimatedBytes)}`;
+    const saved = job.savedBytes && job.id !== active ? ` · ${diskLabel(job.savedBytes)} saved` : '';
+    row.insertCell().textContent = `${type} · ${job.sequences.length} ${job.sequences.length === 1 ? 'clip' : 'clips'}${saved}`;
     const status = job.status === 'Running' && job.id !== active ? 'Interrupted' : job.status;
     row.insertCell().textContent = [status, job.message].filter(Boolean).join(' · ');
     const output = row.insertCell();

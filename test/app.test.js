@@ -3,13 +3,32 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const os = require('node:os');
-const { planKills } = require('./app');
-const { captureCommands, captureSessions, hudCommands, radarCommands, killfeedCommands, deathNoticeLifetime, depthOfFieldCommands } = require('./render');
+const { planKills } = require('../app');
+const { captureCommands, captureSessions, hudCommands, radarCommands, killfeedCommands, deathNoticeLifetime, depthOfFieldCommands } = require('../src/render');
 const path = require('node:path');
-const { attachUtilityTargets, planClips } = require('./demo');
-const { ffmpegOptions, cs2LaunchOptions, appearanceCommands, validAppearance } = require('./capture-options');
-const { installSkybox, listSkyboxes } = require('./skyboxes');
-const inputOverlay = require('./input-overlay');
+const { attachUtilityTargets, planClips } = require('../src/demo');
+const { ffmpegOptions, cs2LaunchOptions, appearanceCommands, validAppearance } = require('../src/capture-options');
+const { installSkybox, listSkyboxes } = require('../src/skyboxes');
+const inputOverlay = require('../public/input-overlay');
+const { sizeRenderJobs } = require('../src/render-size');
+
+test('saved render sizes count nested files once and skip jobs without exports', t => {
+  const renderDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cinematics-size-'));
+  t.after(() => fs.rmSync(renderDir, { recursive: true, force: true }));
+  const video = path.join(renderDir, 'complete', 'clip.mp4');
+  const frames = path.join(renderDir, 'complete', 'frames');
+  const depth = path.join(frames, 'depth');
+  fs.mkdirSync(depth, { recursive: true });
+  fs.writeFileSync(video, Buffer.alloc(400));
+  fs.writeFileSync(path.join(frames, '1.tga'), Buffer.alloc(111));
+  fs.writeFileSync(path.join(depth, '1.exr'), Buffer.alloc(222));
+  const [complete, queued] = sizeRenderJobs([
+    { id: 'complete', status: 'Completed', outputs: [video, depth, frames] },
+    { id: 'queued', status: 'Queued' }
+  ], renderDir);
+  assert.equal(complete.savedBytes, 733);
+  assert.equal(queued.savedBytes, 0);
+});
 
 test('input overlay keeps mouse buttons beside W and puts extra keys in their own row', () => {
   const labels = row => inputOverlay.keys.filter(key => key.row === row)
@@ -76,7 +95,7 @@ test('Cinematic console controls seek, switch POV, cycle looks and report record
   const cinematic = { tick, preset: 0, commands: [], hud: [], hidePlaybackHud: ['demo_ui_mode 0'], radarCommands: [],
     players: [player], moments: [300, 500],
     appearances: [{ name: 'Default', commands: [], reset: [] }, { name: 'Look', commands: ['apply look'], reset: ['reset look'] }] };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, 'cinematic-script.js'), 'utf8'),
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'cinematic-script.js'), 'utf8'),
     { AdvancedfxConCommand, mirv, cinematic });
   const frame = () => handlers.clientFrameStageNotify({ isBefore: false });
   frame();
@@ -210,7 +229,7 @@ function captureHarness(capture) {
       const [name, value] = command.split(' ');
       if (name in cvars) cvars[name] = Number(value);
     } };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, 'capture-script.js'), 'utf8'),
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'capture-script.js'), 'utf8'),
     { capture, mirv, AdvancedfxCVar, Date: { now: () => now } });
   return { commands, cvars, frame(nextTick = tick, elapsed = 0) {
     tick = nextTick;
