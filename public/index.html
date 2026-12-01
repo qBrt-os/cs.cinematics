@@ -11,7 +11,7 @@
     --line: #2a2a2a; --border: #3a3a3a; --ink: #fff; --body: #ccc; --muted: #a0a0a0;
     --accent: #faff69; --accent-active: #e6eb52; --accent-disabled: #3a3a1f; --selected: #30301e;
     --gutter: clamp(12px, 2.5vw, 32px);
-    background: var(--canvas); color: var(--ink);
+    background: var(--canvas); color: var(--ink); scrollbar-gutter: stable;
   }
   * { box-sizing: border-box }
   body { margin: 0 }
@@ -60,11 +60,11 @@
   .killfeed-picker .checks { max-height: 126px }
   input[type=checkbox], input[type=radio] { min-height: 0; accent-color: var(--accent) }
   .row { display: flex; gap: 12px; align-items: end; flex-wrap: wrap }
-  label { display: grid; gap: 8px; min-width: 0; color: var(--body); font-size: 13px }
+  label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; color: var(--body); font-size: 13px }
   input, select, button { font: inherit; border-radius: 8px; min-height: 40px }
   input, select { background: var(--inset); border: 1px solid var(--border); color: var(--ink); padding: 8px 12px; max-width: 100% }
   input:disabled { opacity: .55 }
-  input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+  input:focus-visible, select:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
   input[type=number] { width: 105px }
   button { border: 1px solid transparent; background: var(--accent); color: var(--canvas); padding: 6px 14px; font-weight: 600; cursor: pointer }
   button:active { background: var(--accent-active) }
@@ -84,7 +84,11 @@
   .group-name { color: var(--muted); white-space: nowrap; font: 11px ui-monospace, monospace }
   .lanes { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 10px; align-items: center }
   .chart { width: min(100%, 68vh); height: auto; background: var(--inset); border-radius: 8px; aspect-ratio: 1; display: block; margin: 10px auto }
+  .radar-transport { margin-bottom: 10px }
+  .radar-transport label { flex: 1; min-width: min(100%, 140px) }
+  #radarTime, #radarZoom { width: 100%; margin: 0; accent-color: var(--accent) }
   .nav-card { display: grid; gap: 9px; min-width: 0; padding: 0; border: none; background: transparent }
+  #demoCards { grid-auto-rows: max-content; max-height: min(42vh, 380px); overflow-y: auto; padding: 4px }
   .library select { width: 100%; min-width: 0 }
   .nav-card > button { min-width: 0; min-height: 35px; display: grid; gap: 5px; text-align: left; padding: 8px; }
   .nav-card > button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
@@ -123,7 +127,7 @@
   .stretch { grid-column: 1 / -1 }
   #message { position: fixed; left: 50%; translate: -50% 0; bottom: 16px; width: max-content; max-width: min(520px, calc(100vw - 24px)); margin: 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--raised); color: var(--ink); overflow-wrap: anywhere; z-index: 3 }
   #message:empty { display: none }
-  kbd { display: inline-grid; place-items: center; min-width: 25px; min-height: 23px; padding: 2px; border: 1px solid #94a8b4; border-radius: 5px; color: #fff; background: var(--raised); font-size: 11px }
+  kbd { display: inline-grid; place-items: center; min-width: 25px; min-height: 23px; padding: 2px; border: 1px solid var(--border); border-radius: 5px; color: var(--ink); background: var(--raised); font-size: 11px }
   .overlay-preview { padding: 15px; background: var(--inset); border: 1px solid var(--line); border-radius: 8px; display: grid; place-items: center; container-type: inline-size }
   .overlay-grid { display: grid; gap: 5px }
   .overlay-cell, .overlay-key { aspect-ratio: 1; border: 1px solid var(--line); border-radius: 6px }
@@ -136,7 +140,7 @@
   #overlayBoard .overlay-key[aria-pressed=true] { outline: 2px solid var(--accent); outline-offset: 1px }
   #overlayDialog .overlay-options { margin-block: 14px; align-items: center }
   #overlayDialog fieldset { margin-top: 0 }
-  #overlayDialog > .row:last-child { margin-top: 14px }
+  #overlayDialog > .row:last-child { position: sticky; bottom: -16px; z-index: 3; margin: 14px -16px -16px; padding: 12px 16px; background: var(--panel); border-top: 1px solid var(--line) }
   #overlayDialog { width: min(900px, calc(100% - 32px)) }
   .overlay-editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 350px); gap: 14px; align-items: start }
   #overlayDialog input[type=color] { padding: 4px; width: 48px }
@@ -144,19 +148,29 @@
   .setting-nav { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 }
   .setting-nav button { min-height: 32px }
   .setting-panel { padding: 12px; border: 1px solid var(--line); border-radius: 8px; min-height: 110px }
+  .clip-color { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end }
+  .clip-color input[type=color] { width: 42px; height: 40px; padding: 4px; cursor: pointer }
+  .clip-color input[data-unset] { opacity: .55 }
+  #skyboxPreviewHint:empty, #skyboxError:empty { display: none }
   .setting-checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px }
   .setting-checks .check { min-height: 36px; padding: 5px 8px; gap: 8px; background: var(--inset); border: 1px solid var(--line); border-radius: 6px }
   .setting-checks input[type=checkbox] { flex: none; margin: 0; width: 15px; height: 15px }
   summary { cursor: pointer; font-weight: 650 }
   details[open] > summary { margin-bottom: 12px }
   #groupDialog > .row:last-child, #clipDialog > .row:last-child { margin-top: 14px }
-  .command-list { display: grid; grid-template-columns: max-content 1fr; gap: 8px 14px; align-items: center; margin: 0 }
+  .command-list { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 10px; align-items: center; margin: 0; font-size: 12px }
   .command-list dd { margin: 0 }
-  .cine-layout { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(240px, 1fr); gap: 14px; align-items: start }
+  .cine-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 14px }
+  .cine-panels > .stack { align-content: start }
+  #cineKeyframePanel { align-self: start }
+  #cinematicScreen .stack > h3 { margin: 0 }
+  .cine-view { display: flex; flex-wrap: wrap; align-items: center }
+  .cine-tools { display: flex; flex-wrap: wrap; gap: 10px 20px }
   .cine-controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center }
   .cine-controls button, .cine-controls select { min-height: 32px; padding: 4px 9px }
   .cine-controls button[aria-pressed=true] { border-color: var(--accent); color: var(--accent) }
   .cine-controls output { margin-left: auto; font-variant-numeric: tabular-nums }
+  .cine-shot-actions { padding-top: 10px; border-top: 1px solid var(--line) }
   .cine-ruler { position: relative; height: 50px; margin: 0 12px; border-block: 1px solid var(--border);
     background: repeating-linear-gradient(90deg, var(--line) 0 1px, transparent 1px 5%) }
   .cine-ruler button { z-index: 1; position: absolute; top: 14px; translate: -50% 0; width: 24px;
@@ -166,15 +180,14 @@
   .cine-shot { top: 19px; height: 14px; background: var(--selected); border-block: 1px solid var(--border) }
   .cine-playhead { inset-block: 0; width: 2px; background: var(--accent) }
   .cine-timeline { background: var(--inset); padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line) }
-  .cine-timeline input[type=range] { width: 100%; accent-color: var(--accent); min-height: 25px; margin: 4px 0 0 }
-  .cine-scale { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; margin-inline: 10px }
+  .cine-timeline input[type=range] { display: block; width: calc(100% - 8px); accent-color: var(--accent); min-height: 26px; margin: 4px 4px 0; padding: 0; border: 0; background: transparent }
+  .cine-scale { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; margin-inline: 12px }
   #cinePose { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px }
   #cinePose input { min-height: 32px; width: 100%; padding: 4px 6px }
-  #cineSource, #cineFeedback { overflow-wrap: anywhere }
-  @media(max-width: 1100px) { .cine-layout { grid-template-columns: minmax(0, 1fr) } }
+  #cineSource, #cineFeedback, #toolChecks { overflow-wrap: anywhere }
   code { overflow-wrap: anywhere }
   @media(max-width: 980px) { .split { grid-template-columns: 1fr } }
-  @media(max-width: 768px) { .topbar { align-items: flex-start; flex-direction: column; gap: 8px } .workspace, .render-columns { grid-template-columns: minmax(0, 1fr) } .library { position: static } main { padding-top: 16px } }
+  @media(max-width: 768px) { .topbar { align-items: flex-start; flex-direction: column; gap: 8px } .workspace, .render-columns { grid-template-columns: minmax(0, 1fr) } .library { position: static } #demoCards { max-height: 200px } main { padding-top: 16px } }
   @media(max-width: 540px) { .setting-panel, .setting-checks, #cinematicScreen .field-grid { grid-template-columns: minmax(0, 1fr) } }
 </style>
 <header>
@@ -206,6 +219,19 @@
         <button id="load" class="secondary">Load project</button>
         </div>
       </details></section>
+      <section id="cineShortcuts" hidden><details><summary>CS2 shortcuts</summary>
+        <dl class="command-list">
+          <dt><kbd>F3</kbd></dt><dd>Next player POV</dd>
+          <dt><kbd>F4</kbd></dt><dd>Play or pause the demo</dd>
+          <dt><kbd>F5</kbd></dt><dd>Add a keyframe</dd>
+          <dt><kbd>F6</kbd></dt><dd>Toggle path following</dd>
+          <dt><kbd>F7</kbd></dt><dd>Start recording and resume playback</dd>
+          <dt><kbd>F8</kbd></dt><dd>Finish recording</dd>
+          <dt><kbd>F9</kbd></dt><dd>Free camera</dd>
+          <dt><kbd>F10</kbd> / <kbd>F11</kbd></dt><dd>Previous / next replay moment</dd>
+          <dt><kbd>F12</kbd></dt><dd>Show status in the CS2 console</dd>
+        </dl>
+      </details></section>
     </aside>
 
     <div class="screen" id="players">
@@ -222,7 +248,7 @@
         <section>
           <div class="row actions"><h3>Radar</h3><div class="row"><button id="previousEvent" class="secondary" aria-label="Previous event" disabled>←</button><button id="nextEvent" class="secondary" aria-label="Next event" disabled>→</button></div></div>
           <canvas id="positions" class="chart" width="640" height="640" aria-label="Top-down player positions at the selected event"></canvas>
-          <div class="row">
+          <div class="row radar-transport">
             <button id="playRadar" class="secondary" disabled>Play replay</button>
             <label>Replay position<input id="radarTime" type="range" min="0" max="0" step="1" value="0" disabled></label>
           </div>
@@ -287,53 +313,69 @@
         <small id="cineTakeStatus" hidden></small>
         <small id="cineFeedback" role="status" hidden></small>
       </section>
-      <div class="cine-layout">
-        <section class="stack">
-          <div class="row actions"><h3>Camera timeline</h3><label>View<select id="cineFit"><option value="near">Around playhead</option><option value="demo">Full demo</option><option value="path">Camera path</option></select></label></div>
-          <div class="cine-timeline">
-            <div class="cine-scale" id="cineScale"></div>
-            <div class="cine-ruler" aria-label="Camera keyframes">
-              <div id="cineShot" class="cine-shot" hidden></div><div id="cinePlayhead" class="cine-playhead"></div><div id="cineMarkers"></div>
-            </div>
-            <input id="cineScrub" type="range" min="0" max="1920" step="1" value="0" aria-label="Seek demo">
+      <section id="cineTimelinePanel" class="stack">
+        <div class="row actions"><h3>Camera timeline</h3><label class="cine-view">Timeline view<select id="cineFit"><option value="near">Around playhead</option><option value="demo">Full demo</option><option value="path">Camera path</option></select></label></div>
+        <div class="cine-timeline">
+          <div class="cine-scale" id="cineScale"></div>
+          <div class="cine-ruler" role="group" aria-label="Camera keyframes">
+            <div id="cineShot" class="cine-shot" hidden></div><div id="cinePlayhead" class="cine-playhead"></div><div id="cineMarkers"></div>
           </div>
-          <div class="cine-controls">
-            <button id="cineBack" class="secondary" type="button" aria-label="Seek back three seconds">−3s</button>
-            <button id="cinePlay" class="secondary" type="button" data-cine-command="play">Play</button>
-            <button id="cineForward" class="secondary" type="button" aria-label="Seek forward three seconds">+3s</button>
-            <select id="cineSpeed" aria-label="Playback speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
-            <output id="cineTime">0:00.000</output>
-          </div>
-          <div class="cine-controls">
+          <input id="cineScrub" type="range" min="0" max="1920" step="1" value="0" aria-label="Seek demo">
+        </div>
+        <div class="cine-controls" role="group" aria-label="Playback">
+          <button id="cineBack" class="secondary" type="button" aria-label="Seek back three seconds">−3s</button>
+          <button id="cinePlay" class="secondary" type="button" data-cine-command="play">Play</button>
+          <button id="cineForward" class="secondary" type="button" aria-label="Seek forward three seconds">+3s</button>
+          <select id="cineSpeed" aria-label="Playback speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+          <output id="cineTime">0:00.000</output>
+        </div>
+        <div class="cine-tools">
+          <div class="cine-controls" role="group" aria-label="Camera controls">
             <button class="secondary" data-cine-command="free">Free camera</button>
             <button id="cinePlayerView" class="secondary">Player POV</button>
             <button class="secondary" data-cine-command="togglePath">Follow path</button>
             <button id="cineGuides" class="secondary">Show guides</button>
           </div>
-          <div class="cine-controls">
+          <div class="cine-controls" role="group" aria-label="Edit camera path">
             <button data-cine-command="add">Add keyframe</button>
             <button id="cineUndo" class="secondary" data-cine-command="undo">Undo</button>
             <button id="cineRedo" class="secondary" data-cine-command="redo">Redo</button>
             <select id="cineInterpolation" aria-label="Path interpolation"><option value="linear">Linear</option><option value="smooth">Smooth</option></select>
           </div>
-          <small id="cineRange">Add two keyframes to preview or record a shot.</small>
-          <div class="cine-controls">
+        </div>
+        <small id="cineRange">Add two keyframes to preview or record a shot.</small>
+        <div class="cine-tools cine-shot-actions">
+          <div class="cine-controls" role="group" aria-label="Preview and record">
             <button class="secondary" data-cine-command="preview">Preview shot</button>
             <button data-cine-command="render">Record shot</button>
             <button class="secondary" data-cine-command="record">Record manually</button>
             <button class="secondary" data-cine-command="stop">Stop</button>
           </div>
+          <div class="cine-controls" role="group" aria-label="Export camera path">
+            <button class="secondary" data-cine-command="save">Save camera path</button>
+            <button id="cineUsePath" class="secondary">Use in video generator</button>
+          </div>
+        </div>
+      </section>
+      <div class="cine-panels">
+        <section class="stack">
+          <h3>Scene</h3>
+          <label>HUD<select id="cinematicHud"><option value="off">Off</option><option value="notices">Death notices only</option></select></label>
+          <label>Depth of field<select id="cineDof"><option value="off">Off</option><option value="soft">Soft</option><option value="universal">Medium</option><option value="strong">Strong</option></select></label>
+          <label class="check"><input id="cineNearDof" type="checkbox"> Blur nearby objects</label>
+          <label>Skybox<button id="cineSkybox" type="button" class="secondary">Map default</button></label>
         </section>
-        <div class="stack">
-          <section class="stack">
-            <h3>Replay moments</h3>
-            <label>Player<select id="cinematicPov"></select></label>
-            <label>Event type<select id="cineMomentType"><option value="kills">Kills</option><option value="deaths">Deaths</option><option value="grenades">Utility</option></select></label>
-            <label>Moment<select id="cineMoment"></select></label>
-            <div class="cine-controls"><button id="cineGoToMoment" class="secondary">Go to moment</button></div>
-          </section>
-          <section class="stack">
-            <h3>Keyframe</h3>
+        <section class="stack">
+          <h3>Replay moments</h3>
+          <label>Player<select id="cinematicPov"></select></label>
+          <label>Event type<select id="cineMomentType"><option value="kills">Kills</option><option value="deaths">Deaths</option><option value="grenades">Utility</option></select></label>
+          <label>Moment<select id="cineMoment"></select></label>
+          <div class="cine-controls"><button id="cineGoToMoment" class="secondary">Go to moment</button></div>
+        </section>
+        <section id="cineKeyframePanel" class="stack">
+          <h3>Keyframe</h3>
+          <small id="cineKeyEmpty">Add a keyframe on the camera timeline to edit it here.</small>
+          <div id="cineKeyEditor" class="stack" hidden>
             <label>Select keyframe<select id="cineKey"></select></label>
             <div id="cinePose" hidden>
               <label>Tick<input data-cine-pose="tick" type="number" min="0" step="1"></label>
@@ -351,26 +393,20 @@
               <button id="cineApplyKey" class="secondary">Apply</button>
               <button id="cineRemoveKey" class="secondary">Delete</button>
             </div>
-            <div class="cine-controls">
-              <button class="secondary" data-cine-command="save">Save XML</button>
-              <button id="cineUsePath" class="secondary">Use in video generator</button>
-            </div>
-          </section>
-        </div>
+          </div>
+        </section>
       </div>
       <section><details><summary>Session settings</summary><div class="field-grid">
           <label>Width<input id="cinematicWidth" type="number" min="640" max="7680" step="2" value="1920"></label>
           <label>Height<input id="cinematicHeight" type="number" min="360" max="4320" step="2" value="1080"></label>
           <label>Frame rate<input id="cinematicFps" type="number" min="24" max="240" value="60"></label>
           <label>Start tick<input id="cinematicTick" type="number" min="0" max="2147483647" step="1" value="0"></label>
-          <label>HUD<select id="cinematicHud" aria-describedby="cinematicNativeHudStatus"><option value="demo">Demo HUD</option><option value="native" disabled>Native player HUD</option><option value="notices">Death notices only</option></select></label>
-          <small id="cinematicNativeHudStatus" class="stretch" hidden></small>
-          <label>Appearance preset<select id="cinematicAppearance"><option value="">Game defaults</option></select></label>
-          <label>Capture graphics<select id="cinematicGraphicsProfile"><option value="">Game defaults</option></select></label>
-          <fieldset class="stretch"><legend>Interface</legend><div class="setting-checks">
+          <label>Saved clip visuals<select id="cinematicAppearance"><option value="">None</option></select>
+            <small>Load the visual settings from a Video generator clip preset.</small></label>
+          <label>CS2 graphics profile<select id="cinematicGraphicsProfile"><option value="">Game defaults</option></select></label>
+          <fieldset id="cineNoticeOptions" class="stretch" hidden><legend>Death notices</legend><div class="setting-checks">
             <label class="check"><input id="cinematicPermanentDeathNotices" type="checkbox"> Permanent death notices</label>
             <label class="check"><input id="cinematicHideAssists" type="checkbox"> Hide assists</label>
-            <label class="check" id="cinematicRadarField" hidden><input id="cinematicHideRadar" type="checkbox"> Hide radar</label>
           </div></fieldset>
           <div id="cinematicKillfeed" class="stretch" hidden></div>
           <fieldset class="stretch"><legend>Audio</legend><div class="setting-checks">
@@ -380,20 +416,6 @@
             <label class="check"><input id="cinematicMuteGameCallouts" type="checkbox"> Mute radio</label>
           </div></fieldset>
       </div></details></section>
-      <section><details><summary>CS2 shortcuts</summary>
-        <dl class="command-list">
-          <dt><kbd>F2</kbd></dt><dd>Cycle appearance presets</dd>
-          <dt><kbd>F3</kbd></dt><dd>Switch to the next player POV</dd>
-          <dt><kbd>F4</kbd></dt><dd>Pause or resume the demo</dd>
-          <dt><kbd>F5</kbd></dt><dd>Add a camera keyframe at the current demo time</dd>
-          <dt><kbd>F6</kbd></dt><dd>Toggle following the current camera path</dd>
-          <dt><kbd>F7</kbd></dt><dd>Start recording and resume playback</dd>
-          <dt><kbd>F8</kbd></dt><dd>Finish recording</dd>
-          <dt><kbd>F9</kbd></dt><dd>Open free camera controls</dd>
-          <dt><kbd>F10</kbd> / <kbd>F11</kbd></dt><dd>Go to the previous or next replay moment</dd>
-          <dt><kbd>F12</kbd></dt><dd>Print playback and recording status in the CS2 console</dd>
-        </dl>
-      </details></section>
     </div>
 
     <div class="screen" id="queueScreen" hidden>
@@ -578,7 +600,7 @@ const spanish = {
   'Configure overlay': 'Configurar superposición', 'Queue overlay only': 'Renderizar solo la superposición',
   'Advanced render settings': 'Ajustes avanzados de renderizado', 'Clip timeline': 'Línea de tiempo',
   'Open editor': 'Abrir editor', 'Close session': 'Cerrar sesión', 'Session setup': 'Configuración de sesión',
-  'Session status': 'Estado de sesión', 'Appearance preset': 'Preajuste de aspecto', 'Camera and recording in CS2': 'Cámara y grabación en CS2',
+  'Session status': 'Estado de sesión', 'Saved clip visuals': 'Ajustes visuales guardados', 'Camera and recording in CS2': 'Cámara y grabación en CS2',
   'Start queue': 'Iniciar cola', 'Pause after job': 'Pausar después del trabajo', 'Open output folder': 'Abrir carpeta de salida',
   'Browse for a replay': 'Buscar una repetición', 'Analyze demo': 'Analizar repetición', 'Cancel': 'Cancelar',
   'Skybox gallery': 'Galería de cielos', 'Use skybox': 'Usar cielo', 'Install pack': 'Instalar paquete',
@@ -602,6 +624,7 @@ function message(text) {
 const fileName = file => file.split(/[\\/]/).pop();
 function showScreen(id) {
   for (const screen of document.querySelectorAll('.screen')) screen.hidden = screen.id !== id;
+  $('cineShortcuts').hidden = id !== 'cinematicScreen';
   for (const button of document.querySelectorAll('[data-screen]')) {
     if (button.dataset.screen === id) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
@@ -1122,14 +1145,25 @@ function sequenceOptions(sequence, bulk = false) {
     for (const field of areaFields) {
       const { key, min, max, step, values, checkbox, inherit, color } = field;
       if (key === 'skybox') {
+        const label = document.createElement('label');
+        label.className = 'stretch';
         const picker = document.createElement('button');
         picker.type = 'button';
         picker.className = 'secondary';
-        const update = () => { picker.textContent = sequence.skybox && sequence.skybox !== 'default' ?
-          fileName(sequence.skybox).replace(/\.vmat_c$/, '') : 'Choose skybox'; };
+        picker.setAttribute('aria-haspopup', 'dialog');
+        const update = () => {
+          picker.textContent = sequence.skybox && sequence.skybox !== 'default'
+            ? fileName(sequence.skybox).replace(/\.vmat_c$/, '')
+            : bulk && !sequence.skybox ? 'Choose skybox…' : 'Map default';
+        };
         update();
         picker.onclick = () => openSkyboxes(sequence.skybox, skybox => { sequence.skybox = skybox; update(); });
-        panel.append(picker);
+        label.append(field.label, picker);
+        panel.append(label);
+        const hint = document.createElement('small');
+        hint.className = 'stretch';
+        hint.textContent = 'Enter a #RRGGBB value or use the color picker.';
+        panel.append(hint);
         continue;
       }
       if (key === 'killfeedPlayerIds') {
@@ -1185,7 +1219,7 @@ function sequenceOptions(sequence, bulk = false) {
         if (color) {
           input.pattern = '#[0-9a-fA-F]{6}';
           input.maxLength = 7;
-          input.placeholder = '#RRGGBB';
+          input.placeholder = bulk ? 'Keep existing' : 'Use default';
         } else if (key === 'cameraPath') {
           input.placeholder = bulk ? 'Keep existing' : 'No camera path';
         } else Object.assign(input, { type: 'number', min, max, step, placeholder: bulk ? 'Keep existing' : 'Use default' });
@@ -1203,7 +1237,26 @@ function sequenceOptions(sequence, bulk = false) {
         else sequence[key] = input.value.trim();
       };
       label.append(input);
-      panel.append(label);
+      if (color) {
+        const control = document.createElement('div');
+        control.className = 'clip-color';
+        const picker = document.createElement('input');
+        picker.type = 'color';
+        picker.setAttribute('aria-label', `Pick ${field.label.toLowerCase()}`);
+        const syncPicker = () => {
+          const hasColor = Boolean(input.value && input.validity.valid);
+          picker.toggleAttribute('data-unset', !hasColor);
+          if (hasColor) picker.value = input.value;
+        };
+        syncPicker();
+        input.addEventListener('input', syncPicker);
+        picker.oninput = () => {
+          input.value = picker.value;
+          input.dispatchEvent(new Event('input'));
+        };
+        control.append(label, picker);
+        panel.append(control);
+      } else panel.append(label);
       if (key === 'hudMode' && !nativeHud.available) {
         const hint = document.createElement('small');
         hint.className = 'stretch';
@@ -1292,7 +1345,8 @@ $('demoList').onchange = () => {
 $('demoPath').oninput = () => { $('demoFile').value = ''; };
 $('eventType').onchange = renderPlayer;
 function renderLibrary() {
-  $('demoCards').replaceChildren();
+  const cards = $('demoCards');
+  cards.replaceChildren();
   for (const file of replayFiles) {
     const button = document.createElement('button');
     button.className = 'secondary';
@@ -1315,7 +1369,13 @@ function renderLibrary() {
     }
     if (current?.demo === file) button.setAttribute('aria-current', 'true');
     button.onclick = () => { $('demoPath').value = file; analyze(); };
-    $('demoCards').append(button);
+    cards.append(button);
+  }
+  const selected = cards.querySelector('[aria-current=true]');
+  if (selected) {
+    const list = cards.getBoundingClientRect();
+    const card = selected.getBoundingClientRect();
+    cards.scrollTop += Math.min(0, card.top - list.top - 4) + Math.max(0, card.bottom - list.bottom + 4);
   }
   $('libraryHint').hidden = replayFiles.size > 0;
 }
@@ -1548,12 +1608,6 @@ $('save').onclick = async () => {
 };
 api('/api/demos').then(({ demos, nativeHud: capability }) => {
   if (capability) nativeHud = capability;
-  const nativeOption = $('cinematicHud').querySelector('[value="native"]');
-  nativeOption.disabled = !nativeHud.available;
-  nativeOption.title = nativeHud.reason || '';
-  if (!nativeHud.available && nativeOption.selected) $('cinematicHud').value = 'demo';
-  $('cinematicNativeHudStatus').textContent = nativeHud.reason || '';
-  $('cinematicNativeHudStatus').hidden = nativeHud.available;
   refreshCinematic();
   demos.forEach(file => { option($('demoList'), file, fileName(file)); replayFiles.add(file); });
   renderLibrary();
@@ -1585,8 +1639,7 @@ $('skyboxChoice').oninput = () => {
   const preview = $('skyboxPreview');
   const hint = $('skyboxPreviewHint');
   preview.hidden = true;
-  hint.textContent = item?.map ? 'Map reference image. Use Cinematic to preview the sky in-game.' :
-    item?.preview ? '' : 'Preview the selected skybox in Cinematic.';
+  hint.textContent = item?.map ? 'Map reference image.' : '';
   const source = item?.preview ? '/api/skybox-preview?' + new URLSearchParams({ material: item.material }) :
     item?.map ? mapImage(item.map, 'thumbnail') : '';
   if (!source) { preview.removeAttribute('src'); return; }
@@ -1595,7 +1648,7 @@ $('skyboxChoice').oninput = () => {
   preview.onerror = () => { preview.hidden = true; };
   preview.src = source;
 };
-async function openSkyboxes(material, apply) {
+async function openSkyboxes(material, apply, fromScene = false) {
   $('skyboxError').textContent = '';
   showSkyboxChoices(material);
   $('applySkybox').onclick = () => {
@@ -1603,6 +1656,7 @@ async function openSkyboxes(material, apply) {
     $('skyboxDialog').close();
   };
   $('previewSkyboxCinematic').disabled = $('openCinematic').disabled;
+  $('previewSkyboxCinematic').hidden = fromScene;
   $('previewSkyboxCinematic').onclick = () => startCinematic($('skyboxChoice').value);
   $('skyboxDialog').showModal();
   try {
@@ -1680,7 +1734,7 @@ const textSettings = ['ffmpegArgs', 'launchArgs'];
 const preferenceControls = [...numberSettings, ...toggleSettings.filter(key => key !== 'overlay'), ...choiceSettings, ...textSettings, 'trueView',
   'eventType', 'createType', 'createPov', 'before', 'after', 'combine',
   'cinematicWidth', 'cinematicHeight', 'cinematicFps', 'cinematicHud', 'cinematicAudio',
-  'cinematicHideRadar', 'cinematicPermanentDeathNotices', 'cinematicHideAssists', 'cinematicMuteMusic',
+  'cinematicPermanentDeathNotices', 'cinematicHideAssists', 'cinematicMuteMusic',
   'cinematicMuteVoiceChat', 'cinematicMuteGameCallouts'];
 const preferenceCookie = 'cinematics_settings=';
 const preferences = {};
@@ -2018,6 +2072,8 @@ $('deleteGraphics').onclick = async () => {
   finally { graphicsRequest = false; refreshGraphicsControls(); }
 };
 let liveCinematic;
+let cineScene = { hudMode: $('cinematicHud').value, depthOfField: 'off', nearDof: false, skybox: 'default' };
+let cineVisualPresets = new Map();
 let cineCommandPending = false;
 let cineCommandVersion = 0;
 let cineReadPending = false;
@@ -2096,7 +2152,6 @@ function renderCinematicTimeline(editor, canSeek) {
     }
     $('cineKey').replaceChildren();
     $('cineMarkers').replaceChildren();
-    if (!keys.length) option($('cineKey'), '-1', 'No keyframes');
     keys.forEach((key, index) => {
       const label = `Key ${index + 1} · ${cineTimeLabel(key.tick)}`;
       option($('cineKey'), String(index), label);
@@ -2135,10 +2190,18 @@ function refreshCinematic() {
   const ready = connected && editor.phase === 'ready' && !active && !cineCommandPending;
   const hasPath = keys.length >= (editor?.interpolation === 'smooth' ? 4 : 2) && keys.at(-1).tick > keys[0].tick;
   const sameDemo = current && (!cineIsOpen(session) || !session.demo || session.demo === current.demo);
-  const nativeMode = $('cinematicHud').value === 'native';
-  $('cinematicRadarField').hidden = !nativeMode;
-  $('openCinematic').disabled = !current || cineIsOpen(session) || cinematicBusy() || graphicsBusy() || Boolean(activeCapture) || cinematicRequest ||
-    (nativeMode && (!nativeHud.available || !$('cinematicPov').value));
+  const sceneLocked = cineIsOpen(session) && !ready;
+  $('cinematicHud').value = cineScene.hudMode;
+  $('cineDof').value = cineScene.depthOfField;
+  $('cineNearDof').checked = cineScene.nearDof;
+  $('cineSkybox').textContent = cineScene.skybox === 'default' ? 'Map default' :
+    skyboxItems.find(item => item.material === cineScene.skybox)?.label || fileName(cineScene.skybox).replace(/\.vmat_c$/, '');
+  for (const id of ['cinematicHud', 'cineDof', 'cineSkybox']) $(id).disabled = sceneLocked;
+  $('cineNearDof').disabled = sceneLocked || cineScene.depthOfField === 'off';
+  $('cinematicAppearance').disabled = cineIsOpen(session);
+  $('cineNoticeOptions').hidden = cineScene.hudMode !== 'notices';
+  $('cinematicKillfeed').hidden = !current || cineScene.hudMode !== 'notices';
+  $('openCinematic').disabled = !current || cineIsOpen(session) || cinematicBusy() || graphicsBusy() || Boolean(activeCapture) || cinematicRequest;
   $('closeCinematic').disabled = status !== 'Running' || recording || cinematicRequest || cineCommandPending;
   $('openCinematicFolder').disabled = !session?.folder;
   $('cinematicStatus').textContent = connected && recording ? 'Recording' : connected && editor?.playback === 'preview' ? 'Previewing shot' :
@@ -2173,15 +2236,16 @@ function refreshCinematic() {
   for (const button of cineButtons) {
     const command = button.dataset.cineCommand;
     button.disabled = command === 'stop' ? !connected || !active || cineCommandPending :
-      !ready || (['togglePath', 'preview', 'render'].includes(command) && !hasPath) ||
-      (command === 'save' && !keys.length) || (command === 'add' && !editor?.paused) ||
+      !ready || (['togglePath', 'preview', 'render', 'save'].includes(command) && !hasPath) ||
+      (command === 'add' && !editor?.paused) ||
       (command === 'undo' && !editor?.canUndo) || (command === 'redo' && !editor?.canRedo);
     if (command === 'free' || command === 'togglePath') button.setAttribute('aria-pressed', editor?.mode === (command === 'free' ? 'free' : 'path'));
   }
   $('cineRange').textContent = keys.length > 1 ? `${cineTimeLabel(keys[0].tick)} to ${cineTimeLabel(keys.at(-1).tick)} · ${keys.length} keyframes` +
     (hasPath ? '' : ' · Smooth interpolation needs four keyframes.') : 'Add two keyframes to preview or record a shot.';
   const key = keys[cineKeyIndex];
-  $('cineKey').disabled = !keys.length;
+  $('cineKeyEditor').hidden = !keys.length;
+  $('cineKeyEmpty').hidden = Boolean(keys.length);
   const poseReady = Boolean(key && cinePoseInputs.every(input => Number.isFinite(key[input.dataset.cinePose])));
   $('cinePose').hidden = !poseReady;
   const poseSignature = JSON.stringify([cineKeyIndex, key]);
@@ -2203,7 +2267,17 @@ function ingestCinematic(session) {
     $('cineFeedback').hidden = true;
   }
   liveCinematic = session;
+  if (cineIsOpen(session) && session.connected && session.editor?.scene) cineScene = session.editor.scene;
   refreshCinematic();
+}
+
+function updateCinematicScene(changes) {
+  const scene = { ...cineScene, ...changes };
+  if (cineIsOpen(liveCinematic)) cinematicCommand('scene', scene);
+  else {
+    cineScene = scene;
+    refreshCinematic();
+  }
 }
 
 async function cinematicCommand(action, value) {
@@ -2308,19 +2382,27 @@ function startCinematic(previewSkybox) {
   return changeCinematic('/api/cinematic-start', { demo: current.demo,
   width: Number($('cinematicWidth').value), height: Number($('cinematicHeight').value),
   fps: Number($('cinematicFps').value), tick: Number($('cinematicTick').value), audio: $('cinematicAudio').checked,
-  hudMode: $('cinematicHud').value, povSteamId: $('cinematicPov').value || undefined,
+  scene: previewSkybox ? { ...cineScene, skybox: previewSkybox } : cineScene,
+  povSteamId: $('cinematicPov').value || undefined,
   trueView: $('trueView').value === '' ? undefined : Number($('trueView').value), launchArgs: $('launchArgs').value,
   graphicsProfile: $('cinematicGraphicsProfile').value,
-  appearancePreset: $('cinematicAppearance').value, previewSkybox,
+  visualPreset: $('cinematicAppearance').value,
   players: current.players.map(player => player.steamid).filter(id => /^\d{17}$/.test(id)),
   moments: [...current.deaths, ...current.grenades].map(event => event.tick).slice(0, 10000),
   permanentDeathNotices: $('cinematicPermanentDeathNotices').checked, muteMusic: $('cinematicMuteMusic').checked,
   hideAssists: $('cinematicHideAssists').checked, muteVoiceChat: $('cinematicMuteVoiceChat').checked,
   muteGameCallouts: $('cinematicMuteGameCallouts').checked,
-  hideRadar: $('cinematicHud').value === 'native' && $('cinematicHideRadar').checked, killfeedPlayerIds: selected('cinematicKillfeed') });
+  killfeedPlayerIds: selected('cinematicKillfeed') });
 }
 $('openCinematic').onclick = () => startCinematic();
-$('cinematicHud').onchange = refreshCinematic;
+$('cinematicHud').onchange = event => updateCinematicScene({ hudMode: event.target.value });
+$('cineDof').onchange = event => updateCinematicScene({ depthOfField: event.target.value });
+$('cineNearDof').onchange = event => updateCinematicScene({ nearDof: event.target.checked });
+$('cineSkybox').onclick = () => openSkyboxes(cineScene.skybox, skybox => updateCinematicScene({ skybox }), true);
+$('cinematicAppearance').onchange = event => {
+  const { depthOfField = 'off', nearDof = false, skybox = 'default' } = cineVisualPresets.get(event.target.value) || {};
+  updateCinematicScene({ depthOfField, nearDof, skybox });
+};
 $('cinematicPov').onchange = () => { renderCinematicMoments(); refreshCinematic(); };
 document.querySelector('[data-screen="cinematicScreen"]').addEventListener('click', async () => {
   await readCinematicState();
@@ -2329,11 +2411,15 @@ document.querySelector('[data-screen="cinematicScreen"]').addEventListener('clic
     const input = $('cinematicAppearance');
     const selectedName = input.value;
     input.replaceChildren();
-    option(input, '', 'Game defaults');
+    option(input, '', 'None');
+    cineVisualPresets = new Map();
     const visual = clipFields.filter(field => field.area === 'Environment');
     for (const [name, settings] of presets) {
       if (settings.depthOfField !== undefined || settings.nearDof !== undefined ||
-          visual.some(field => settings[field.key] !== undefined)) option(input, name, name);
+          visual.some(field => settings[field.key] !== undefined)) {
+        cineVisualPresets.set(name, settings);
+        option(input, name, name);
+      }
     }
     if ([...input.options].some(item => item.value === selectedName)) input.value = selectedName;
   } catch (error) { message(error.message); }

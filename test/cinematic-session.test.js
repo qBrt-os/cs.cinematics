@@ -72,6 +72,7 @@ test('the local Cinematic bridge validates commands, waits for acknowledgments a
   assert.equal(status, 202, JSON.stringify(session));
   assert.equal(session.durationTicks, 200);
   assert.equal(session.connected, false);
+  assert.equal(options.scene.hudMode, 'off');
   assert.ok(!JSON.stringify(session).includes(options.socketUrl));
   const foreign = new WebSocket(options.socketUrl, { origin: 'https://example.test' });
   await assert.rejects(once(foreign, 'open'));
@@ -85,6 +86,9 @@ test('the local Cinematic bridge validates commands, waits for acknowledgments a
   assert.match((await command('seek', 201)).body.error, /Invalid Cinematic command/);
   assert.match((await command('moment', { tick: 100, pov: '76561198000000001' })).body.error, /Invalid Cinematic command/);
   assert.match((await command('exec', 'quit')).body.error, /Invalid Cinematic command/);
+  const scene = { hudMode: 'notices', depthOfField: 'off', nearDof: false, skybox: 'default' };
+  assert.match((await command('scene', { ...scene, hudMode: 'native' })).body.error, /Invalid Cinematic command/);
+  assert.match((await command('scene', { ...scene, skybox: 'materials/skybox/a";quit.vmat_c' })).body.error, /Invalid Cinematic command/);
   assert.match((await post('cinematic-command', { id: 'another session', action: 'pause' })).body.error, /session has changed/);
 
   let next = once(runtime, 'message');
@@ -97,6 +101,14 @@ test('the local Cinematic bridge validates commands, waits for acknowledgments a
   let result = await reply;
   assert.equal(result.status, 200);
   assert.equal(result.body.editor.tick, 100);
+  next = once(runtime, 'message');
+  reply = command('scene', { ...scene, hud: ['quit'] });
+  const [sceneRequest] = await next;
+  const change = JSON.parse(sceneRequest.toString());
+  assert.deepEqual(change.value.options, scene);
+  assert.deepEqual(change.value.hud, ['cl_draw_only_deathnotices 1', 'cl_drawhud 1']);
+  sendState(100, { id: change.id });
+  assert.equal((await reply).status, 200);
   for (const contents of ['first path', 'second path']) {
     next = once(runtime, 'message');
     reply = command('save');

@@ -32,7 +32,7 @@ This mode requires **CS2 Steam build `27045800`** and the exact DLL from WangChu
 
 For manual installation, copy the HLAE installation to `.tools/hlae-pov-2.193.2`. Extract the Windows x64 prerelease 111 ZIP into its `x64/` folder, replacing `AfxHookSource2.dll`. Keep the bundled notices. [WangChuDi prerelease 111](https://github.com/WangChuDi/advancedfx/releases/tag/prerelease-111-078ab89d96a106fbd8ace449b1b77b4aa06009b1)
 
-Run `node -p "require('./src/render').nativeHudStatus()"` from the project folder. When it reports `available: true`, select **Native player HUD** in **Clip settings → Interface** or **Cinematic → HUD**. In Cinematic, also select a POV player.
+Run `node -p "require('./src/render').nativeHudStatus()"` from the project folder. When it reports `available: true`, select **Native player HUD** in **Video generator → Clip settings → Interface**.
 
 ## Local files
 

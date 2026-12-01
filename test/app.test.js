@@ -138,7 +138,7 @@ test('skybox install lists the new pack and refuses replacement or traversal', t
   assert.throws(() => installSkybox(game, { name: '..', files }), /Choose a named pack/);
 });
 
-test('Cinematic console controls seek, switch POV, cycle looks and report recording', () => {
+test('Cinematic console controls seek, switch POV and report recording', () => {
   const commands = [], messages = [], handlers = {};
   const player = '76561199236203064';
   let action, tick = 16, paused = true;
@@ -159,17 +159,15 @@ test('Cinematic console controls seek, switch POV, cycle looks and report record
       if (command === 'demo_resume') paused = false;
     },
   };
-  const cinematic = { tick, preset: 0, commands: [], hud: [], hidePlaybackHud: ['demo_ui_mode 0'], radarCommands: [],
-    players: [player], moments: [300, 500],
-    appearances: [{ name: 'Default', commands: [], reset: [] }, { name: 'Look', commands: ['apply look'], reset: ['reset look'] }] };
+  const cinematic = { tick, commands: [], audioCommands: [], look: [], hidePlaybackHud: ['demo_ui_mode 0'],
+    scene: { hud: ['cl_drawhud 0'], visuals: [] }, players: [player], moments: [300, 500] };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'cinematic-script.js'), 'utf8'),
     { AdvancedfxConCommand, mirv, cinematic });
   const frame = () => handlers.clientFrameStageNotify({ isBefore: false });
   frame();
+  assert.ok(commands.includes('cl_drawhud 0'));
   action('player');
   assert.equal(commands.at(-1), 'spec_player "Example Player"');
-  action('appearance');
-  assert.equal(commands.at(-1), 'apply look');
   action('toggle');
   assert.equal(commands.at(-1), 'demo_resume');
   action('next');
@@ -189,8 +187,7 @@ test('Cinematic console controls seek, switch POV, cycle looks and report record
   action('status');
   assert.match(messages.at(-1), /recording/);
   handlers.recordEnd();
-  action('appearance');
-  assert.equal(commands.at(-1), 'reset look');
+  assert.equal(commands.at(-1), 'demo_ui_mode 0');
 });
 
 test('plans only real kills for the selected player and clamps the first tick', () => {

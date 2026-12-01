@@ -12,7 +12,7 @@
   let seekStart, seekDeadline, afterSeek;
   let pov = cinematic.povSteamId;
   let mode = pov ? 'pov' : 'free';
-  let preset = cinematic.preset;
+  let scene = cinematic.scene;
   let recording = false;
   let takes = 0;
   let recordAfter, recordRequest, stopRequest, playback;
@@ -100,7 +100,7 @@
   function runAppearance(commands) {
     for (const command of commands) {
       const [name, value] = command.split(' ');
-      if (name.startsWith('r_dof_override')) {
+      if (name.startsWith('r_dof_override') || name === 'cl_drawhud' || name === 'cl_draw_only_deathnotices') {
         try {
           const cvar = new AdvancedfxCVar(AdvancedfxCVar.getIndexFromName(name));
           cvar.value = typeof cvar.value === 'boolean' ? value !== '0' : Number(value);
@@ -110,10 +110,10 @@
       mirv.exec(command);
     }
   }
-  function applyPreset() {
-    const appearance = cinematic.appearances[preset];
-    runAppearance(appearance.commands);
-    mirv.message('Cinematics: appearance preset ' + appearance.name + '\n');
+  function applyScene() {
+    runAppearance(scene.hud);
+    runAppearance(scene.visuals);
+    run(cinematic.hidePlaybackHud);
   }
 
   function selectPov(leaveCamera = false) {
@@ -127,7 +127,6 @@
         mirv.exec('mirv_input end');
       }
       mirv.exec('spec_player ' + selector);
-      if (cinematic.nativeHud) mirv.exec('spec_mode 2');
       return true;
     }
     return false;
@@ -145,7 +144,7 @@
 
   function goToTick(tick, arrived) {
     desiredTick = tick;
-    seekStart = Math.max(1, tick - (cinematic.nativeHud ? 128 : pov || playback ? 64 : 0));
+    seekStart = Math.max(1, tick - (pov || playback ? 64 : 0));
     seekDeadline = Date.now() + 12000;
     afterSeek = arrived;
     phase = 'seeking';
@@ -184,7 +183,7 @@
     if (action === 'stop') { stop(); return; }
     if (action === 'status') {
       mirv.message('Cinematics: tick ' + tickNow() + ', ' + (mirv.isDemoPaused() ? 'paused' : 'playing') +
-        ', ' + (recording ? 'recording' : phase) + ', appearance ' + cinematic.appearances[preset].name + '\n');
+        ', ' + (recording ? 'recording' : phase) + '\n');
       return;
     }
     if (phase !== 'ready' || playback || recording || recordAfter !== undefined || recordRequest !== undefined || stopRequest !== undefined) {
@@ -229,10 +228,9 @@
         mirv.message('Cinematics: POV ' + pov + '\n');
         break;
       }
-      case 'appearance':
-        runAppearance(cinematic.appearances[preset].reset);
-        preset = (preset + 1) % cinematic.appearances.length;
-        applyPreset();
+      case 'scene':
+        scene = value;
+        applyScene();
         break;
       case 'free':
         setMode('free');
@@ -309,7 +307,7 @@
 
   const controls = new AdvancedfxConCommand(args => {
     if (args.argC() < 2) {
-      mirv.message('Cinematics: use toggle, next, previous, player, appearance, add, togglePath, free, preview, render, record, stop, save or status.\n');
+      mirv.message('Cinematics: use toggle, next, previous, player, add, togglePath, free, preview, render, record, stop, save or status.\n');
       return;
     }
     try { perform(args.argV(1)); }
@@ -323,7 +321,7 @@
   mirv.events.recordStart.on('cinematics-editor', () => {
     recordRequest = undefined;
     recording = true;
-    run(cinematic.radarCommands);
+    runAppearance(scene.hud);
     run(cinematic.hidePlaybackHud);
     mirv.message('Cinematics: recording started\n');
   });
@@ -370,19 +368,14 @@
     if (phase === 'loading' || phase === 'seeking') phase = 'selecting';
     if (pov && mode === 'pov' && phase === 'selecting') {
       if (selectPov()) phase = 'pov-selected';
-      else if (tick >= desiredTick && !cinematic.nativeHud) mode = 'free';
+      else if (tick >= desiredTick) mode = 'free';
       return;
     }
     if (phase !== 'parking') {
       phase = 'parking';
-      if (cinematic.nativeHud) {
-        mirv.exec('mirv_pov_voice off');
-        mirv.exec('mirv_pov 1');
-        run(cinematic.radarCommands);
-      }
-      run(cinematic.hud);
-      applyPreset();
-      run(cinematic.hidePlaybackHud);
+      run(cinematic.audioCommands);
+      runAppearance(cinematic.look);
+      applyScene();
     }
     if (tick < desiredTick) return;
     seekDeadline = undefined;
@@ -431,7 +424,7 @@
     const status = closeRequested ? 'closing' : recordRequest !== undefined || recordAfter !== undefined ? 'preparing' : phase;
     const state = JSON.stringify({ tick: tickNow(), paused: mirv.isDemoPaused(), phase: status,
       recording, takes, mode, pov, speed, interpolation, guides, saved, keys: keys.map(({ value, ...key }) => key),
-      canUndo: undo.length > 0, canRedo: redo.length > 0, playback: playback?.type, message, ack });
+      canUndo: undo.length > 0, canRedo: redo.length > 0, playback: playback?.type, scene: scene.options, message, ack });
     nextStateAt = Date.now() + 150;
     if (state === lastState) return;
     const socket = channel;

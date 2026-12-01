@@ -5,7 +5,7 @@ const { execFile } = require('node:child_process');
 const { pipeline } = require('node:stream/promises');
 const { randomUUID } = require('node:crypto');
 const { WebSocket, WebSocketServer } = require('ws');
-const { renderClips, renderOverlay, configureGraphicsSession, cinematicSession, finalizeCinematicTake, concatenateClips,
+const { renderClips, renderOverlay, configureGraphicsSession, cinematicSession, cinematicScene, finalizeCinematicTake, concatenateClips,
   depthOfFieldPresets, nativeHudStatus, videoCodecs } = require('./src/render');
 const { analyzeDemo, demoDuration, planClips, positionsAt, radarReplay } = require('./src/demo');
 const { createMapReader } = require('./src/maps');
@@ -44,6 +44,11 @@ function cinematicState(session) {
 const simpleCinematicActions = new Set(['play', 'pause', 'next', 'previous', 'free', 'add', 'preview',
   'render', 'togglePath', 'record', 'stop', 'save', 'close', 'undo', 'redo']);
 
+function validCinematicScene(scene) {
+  return scene && ['off', 'notices'].includes(scene.hudMode) && depthOfFieldPresets.has(scene.depthOfField) &&
+    typeof scene.nearDof === 'boolean' && typeof scene.skybox === 'string' && validAppearance({ skybox: scene.skybox });
+}
+
 function validCinematicAction(session, action, value) {
   const tick = number => Number.isInteger(number) && number >= 0 && number <= session.durationTicks;
   const index = number => Number.isInteger(number) && number >= 0 && number < 1000;
@@ -57,6 +62,7 @@ function validCinematicAction(session, action, value) {
     case 'speed': return [0.25, 0.5, 1, 2].includes(value);
     case 'interpolation': return ['linear', 'smooth'].includes(value);
     case 'guides': return typeof value === 'boolean';
+    case 'scene': return validCinematicScene(value);
     case 'edit': return value && index(value.index) && tick(value.tick) &&
       [value.x, value.y, value.z].every(number => within(number, 65536)) &&
       [value.pitch, value.yaw, value.roll].every(number => within(number, 360)) &&
@@ -80,7 +86,7 @@ async function sendCinematicCommand(session, action, value) {
   session.pending = { id, resolve, reject };
   const timeout = setTimeout(() => reject(new Error('CS2 did not acknowledge the Cinematic command.')), 3000);
   try {
-    session.socket.send(JSON.stringify({ id, action, value }), error => {
+    session.socket.send(JSON.stringify({ id, action, value: action === 'scene' ? cinematicScene(value) : value }), error => {
       if (error) reject(error);
     });
     await promise;
@@ -550,27 +556,18 @@ async function request(req, res) {
       const durationTicks = demoDuration(demo, fs.statSync(demo).size) ?? 2147483647;
       const settings = validRenderSettings({ ...input, quality: 18 });
       if (!Number.isInteger(input.tick) || input.tick < 0 || input.tick > durationTicks) throw new Error('Invalid Cinematic start tick.');
-      const { moments = [], players = [], appearancePreset = '', previewSkybox } = input;
+      const { moments = [], players = [], visualPreset = '',
+        scene = { hudMode: 'off', depthOfField: 'off', nearDof: false, skybox: 'default' } } = input;
       if (!Array.isArray(moments) || moments.length > 10000 || moments.some(tick => !Number.isInteger(tick) || tick < 0 || tick > 2147483647) ||
           !Array.isArray(players) || players.length > 64 || players.some(id => typeof id !== 'string' || !/^\d{17}$/.test(id)) ||
-          typeof appearancePreset !== 'string' || appearancePreset.length > 40 || !validAppearance({ skybox: previewSkybox })) {
+          typeof visualPreset !== 'string' || visualPreset.length > 40 || !validCinematicScene(scene)) {
         throw new Error('Invalid Cinematic controls.');
       }
-      const appearances = (fs.existsSync(presetsFile) ? readJson(presetsFile) : [])
-        .filter(([name, options]) => typeof name === 'string' && name.length <= 40 && options && validClipOptions(options) &&
-          ['depthOfField', ...appearanceKeys].some(key => options[key] !== undefined))
-        .map(([name, options]) => ({ ...options, name }));
-      if (previewSkybox) appearances.unshift({ name: 'Skybox preview', skybox: previewSkybox });
-      const { hudMode, povSteamId, permanentDeathNotices, hideAssists, muteMusic, muteVoiceChat, muteGameCallouts,
-        hideRadar, killfeedPlayerIds } = input;
-      const clip = { hudMode, povSteamId, permanentDeathNotices, hideAssists, muteMusic, muteVoiceChat, muteGameCallouts,
-        hideRadar, killfeedPlayerIds };
+      const look = visualPreset && fs.existsSync(presetsFile) ? new Map(readJson(presetsFile)).get(visualPreset) : undefined;
+      if (visualPreset && (!look || !validAppearance(look))) throw new Error('Saved visuals are unavailable.');
+      const { povSteamId, permanentDeathNotices, hideAssists, muteMusic, muteVoiceChat, muteGameCallouts, killfeedPlayerIds } = input;
+      const clip = { povSteamId, permanentDeathNotices, hideAssists, muteMusic, muteVoiceChat, muteGameCallouts, killfeedPlayerIds };
       if (!validClipOptions(clip)) throw new Error('Invalid Cinematic capture options.');
-      if (hudMode === 'native') {
-        if (!povSteamId) throw new Error('Select a POV player before opening the editor.');
-        const nativeHud = nativeHudStatus();
-        if (!nativeHud.available) throw new Error(nativeHud.reason);
-      }
       const video = graphicsVideo(settings.graphicsProfile);
       const id = randomUUID();
       const folder = path.join(renderDir, 'cinematic-' + id);
@@ -583,9 +580,8 @@ async function request(req, res) {
         takeQueue: Promise.resolve(), outputs: [], takeErrors: [] };
       cinematic = session;
       cinematicSession(demo, { ...settings, ...clip, graphicsVideo: video, tick: input.tick,
-        durationTicks, pathFile, socketUrl,
-        appearancePreset: previewSkybox ? 'Skybox preview' : appearancePreset,
-        appearances, players, moments: [...new Set(moments)].sort((a, b) => a - b) },
+        durationTicks, pathFile, socketUrl, scene, look,
+        players, moments: [...new Set(moments)].sort((a, b) => a - b) },
         folder, controller.signal, () => {
         if (session.status === 'Starting') Object.assign(session, { status: 'Running', message: 'CS2 is open.' });
       }).then(async () => {

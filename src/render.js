@@ -49,8 +49,8 @@ const hidePlaybackHud = [
 
 const roundRadioEvents = ['CTWin', 'TWin', 'RoundDraw'].map(result => `Announcer.${result}.CS2_Classic`);
 
-function hudCommands({ hudMode, muteMusic, muteVoiceChat, muteGameCallouts }) {
-  const commands = [`cl_draw_only_deathnotices ${Number(hudMode === 'notices')}`];
+function audioCommands({ hudMode, muteMusic, muteVoiceChat, muteGameCallouts }) {
+  const commands = [];
   if (muteMusic) commands.push('snd_musicvolume 0');
   if (muteVoiceChat) commands.push('snd_voipvolume 0');
   if (muteGameCallouts) {
@@ -61,6 +61,10 @@ function hudCommands({ hudMode, muteMusic, muteVoiceChat, muteGameCallouts }) {
     if (hudMode === 'native') commands.push('mirv_pov_radio_audio 0');
   }
   return commands;
+}
+
+function hudCommands(sequence) {
+  return [`cl_draw_only_deathnotices ${Number(sequence.hudMode === 'notices')}`, ...audioCommands(sequence)];
 }
 
 const radarPanel = 'mirv_panorama panelStyle panelId=HudRadar';
@@ -99,6 +103,17 @@ function depthOfFieldCommands(preset, nearDof = false) {
     `r_dof_override_far_crisp ${distances[0]}`, `r_dof_override_far_blurry ${distances[1]}`,
     'r_dof_override 1',
   ];
+}
+
+function cinematicScene({ hudMode, depthOfField, nearDof, skybox }) {
+  const notices = Number(hudMode === 'notices');
+  const hud = [`cl_draw_only_deathnotices ${notices}`, `cl_drawhud ${notices}`];
+  const visuals = [
+    ...depthOfFieldCommands(depthOfField, nearDof),
+    ...appearanceCommands({ skybox }).commands,
+    ...(skybox === 'default' ? ['mirv_sky material default'] : []),
+  ];
+  return { options: { hudMode, depthOfField, nearDof, skybox }, hud, visuals };
 }
 
 function gamePath(file) {
@@ -246,8 +261,7 @@ async function configureGraphicsSession(video, folder, signal, onRunning) {
 }
 
 async function cinematicSession(demo, settings, folder, signal, onRunning) {
-  const nativeHud = settings.hudMode === 'native';
-  const launcher = captureLauncher(nativeHud);
+  const launcher = hlae;
   for (const file of [cs2, launcher, source2Hook(launcher), ffmpeg]) {
     if (!(await fs.stat(file).catch(() => null))?.isFile()) throw new Error(`Missing capture tool: ${file}`);
   }
@@ -256,12 +270,6 @@ async function cinematicSession(demo, settings, folder, signal, onRunning) {
   const script = path.join(folder, 'cinematic.js');
   const takes = path.join(folder, 'takes');
   await prepareCs2Profile(profile, settings.graphicsVideo);
-  const appearances = [{ name: 'Game defaults' }, ...(settings.appearances ?? [])].map(preset => {
-    const visual = appearanceCommands(preset);
-    const dof = depthOfFieldCommands(preset.depthOfField, preset.nearDof);
-    return { name: preset.name, commands: [...dof, ...visual.commands],
-      reset: [...visual.reset, ...(dof.length ? ['r_dof_override 0'] : [])] };
-  });
   const commands = [
     'demo_ui_mode 0',
     'cl_trueview_show_status 0',
@@ -273,7 +281,6 @@ async function cinematicSession(demo, settings, folder, signal, onRunning) {
     `mirv_streams record fps ${settings.fps}`,
     `mirv_streams record startMovieWav ${Number(settings.audio)}`,
     `mirv_streams record name "${gamePath(takes)}"`,
-    'bind F2 "cinematics_editor appearance"',
     'bind F3 "cinematics_editor player"',
     'bind F4 "cinematics_editor toggle"',
     'bind F5 "cinematics_editor add"',
@@ -286,12 +293,12 @@ async function cinematicSession(demo, settings, folder, signal, onRunning) {
     'bind F12 "cinematics_editor status"',
     `playdemo "${gamePath(demo)}"`,
   ];
-  const data = `const cinematic = ${JSON.stringify({ tick: settings.tick, commands, nativeHud,
+  const data = `const cinematic = ${JSON.stringify({ tick: settings.tick, commands,
     durationTicks: settings.durationTicks, pathFile: gamePath(settings.pathFile), socketUrl: settings.socketUrl,
-    povSteamId: settings.povSteamId, hud: hudCommands(settings), appearances,
-    preset: Math.max(0, appearances.findIndex(preset => preset.name === settings.appearancePreset)),
+    povSteamId: settings.povSteamId, audioCommands: audioCommands(settings),
+    scene: cinematicScene(settings.scene), look: appearanceCommands({ ...settings.look, skybox: undefined }).commands,
     players: settings.players ?? [], moments: settings.moments ?? [],
-    radarCommands: radarCommands(settings), hidePlaybackHud })};\n`;
+    hidePlaybackHud })};\n`;
   await fs.writeFile(script, data + await fs.readFile(path.join(__dirname, 'cinematic-script.js'), 'utf8'));
   await waitForCapture(launcher, launchReplay(launcher, profile, script, settings), null, signal, null, game => {
     if (game) onRunning();
@@ -667,4 +674,4 @@ async function concatenateClips(files, folder, name, signal) {
   return target;
 }
 
-module.exports = { renderClips, finalizeClip, renderOverlay, probe, captureCommands, captureSessions, configureHlaeFfmpeg, configureGraphicsSession, cinematicSession, finalizeCinematicTake, concatenateClips, hudCommands, radarCommands, killfeedCommands, deathNoticeLifetime, depthOfFieldCommands, depthOfFieldPresets, nativeHudStatus, videoCodecs };
+module.exports = { renderClips, finalizeClip, renderOverlay, probe, captureCommands, captureSessions, configureHlaeFfmpeg, configureGraphicsSession, cinematicSession, cinematicScene, finalizeCinematicTake, concatenateClips, hudCommands, radarCommands, killfeedCommands, deathNoticeLifetime, depthOfFieldCommands, depthOfFieldPresets, nativeHudStatus, videoCodecs };

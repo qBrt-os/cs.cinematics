@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { cinematicScene } = require('../src/render');
 
 test('Cinematic camera edits use rendered poses and preview and capture stop at their range', async () => {
   const commands = [], states = [], events = {};
@@ -49,9 +50,9 @@ test('Cinematic camera edits use rendered poses and preview and capture stop at 
       out: { send: async text => { states.push(JSON.parse(text)); } },
     }),
   };
-  const cinematic = { tick, preset: 0, socketUrl: 'ws://127.0.0.1/session', pathFile: 'C:/camera.xml', durationTicks: 500,
-    commands: [], hud: [], radarCommands: [], hidePlaybackHud: [], players: [], moments: [],
-    appearances: [{ name: 'Default', commands: [], reset: [] }] };
+  const cinematic = { tick, socketUrl: 'ws://127.0.0.1/session', pathFile: 'C:/camera.xml', durationTicks: 500,
+    commands: [], audioCommands: [], look: [], hidePlaybackHud: [], players: [], moments: [],
+    scene: cinematicScene({ hudMode: 'off', depthOfField: 'off', nearDof: false, skybox: 'default' }) };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'cinematic-script.js'), 'utf8'), {
     mirv, cinematic, Date: { now: () => now }, AdvancedfxConCommand: class { register() {} },
     AdvancedfxCampathIterator: Iterator, AdvancedfxCampathValue: CampathValue,
@@ -81,9 +82,18 @@ test('Cinematic camera edits use rendered poses and preview and capture stop at 
   await frame();
   await frame();
   assert.equal(paused, true);
+  assert.equal(states.at(-1).scene.hudMode, 'off');
+  assert.ok(commands.includes('cl_drawhud 0'));
+  const scene = { hudMode: 'notices', depthOfField: 'soft', nearDof: true, skybox: 'materials/skybox/sky_dust.vmat_c' };
+  assert.deepEqual((await action('scene', cinematicScene(scene))).scene, scene);
+  assert.ok(commands.includes('cl_drawhud 1'));
+  assert.ok(commands.includes('cl_draw_only_deathnotices 1'));
+  assert.ok(commands.includes('r_dof_override_near_crisp 42'));
+  assert.ok(commands.includes('mirv_sky material "materials/skybox/sky_dust.vmat_c"'));
   assert.equal((await action('add')).keys[0].x, 12);
   await action('seek', 160);
   await frame(160, 52);
+  assert.equal(commands.filter(command => command === 'mirv_sky material "materials/skybox/sky_dust.vmat_c"').length, 2);
   const second = (await action('add')).keys[1];
   assert.equal(second.tick, 160);
   assert.equal((await action('save')).saved, true);
