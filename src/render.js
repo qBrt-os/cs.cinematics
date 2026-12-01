@@ -16,7 +16,7 @@ const povHlae = path.join(__dirname, '..', '.tools', 'hlae-pov-2.193.2', 'HLAE.e
 const source2Hook = launcher => path.join(path.dirname(launcher), 'x64', 'AfxHookSource2.dll');
 const ffprobe = path.join(path.dirname(ffmpeg), 'ffprobe.exe');
 const videoCodecs = new Map([['libx264', 'h264'], ['h264_amf', 'h264'], ['av1_amf', 'av1']]);
-const povBuild = '26879581';
+const povBuild = '27045800';
 const povHookHash = '6d3b9c5fb9a7a72b0a39e452993126adcfb15cf58326a0783157536d18cbfccb';
 
 function nativeHudStatus(launcher = povHlae, game = cs2) {

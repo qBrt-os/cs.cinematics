@@ -28,7 +28,7 @@ npm.cmd start
 
 ## Native player HUD
 
-This mode requires **CS2 Steam build `26879581`** and the exact DLL from WangChuDi prerelease 111. Setup installs the pinned hook and checks compatibility. Choose **Demo HUD** with a compatible HLAE build if Native player HUD is unavailable.
+This mode requires **CS2 Steam build `27045800`** and the exact DLL from WangChuDi prerelease 111. Setup installs the pinned hook and checks compatibility. Choose **Demo HUD** with a compatible HLAE build if Native player HUD is unavailable.
 
 For manual installation, copy the HLAE installation to `.tools/hlae-pov-2.193.2`. Extract the Windows x64 prerelease 111 ZIP into its `x64/` folder, replacing `AfxHookSource2.dll`. Keep the bundled notices. [WangChuDi prerelease 111](https://github.com/WangChuDi/advancedfx/releases/tag/prerelease-111-078ab89d96a106fbd8ace449b1b77b4aa06009b1)
 
