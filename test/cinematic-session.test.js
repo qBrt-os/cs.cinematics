@@ -86,8 +86,10 @@ test('the local Cinematic bridge validates commands, waits for acknowledgments a
   assert.match((await command('seek', 201)).body.error, /Invalid Cinematic command/);
   assert.match((await command('moment', { tick: 100, pov: '76561198000000001' })).body.error, /Invalid Cinematic command/);
   assert.match((await command('exec', 'quit')).body.error, /Invalid Cinematic command/);
-  const scene = { hudMode: 'notices', depthOfField: 'off', nearDof: false, skybox: 'default' };
+  const scene = { hudMode: 'notices', depthOfField: 'off', nearDof: false, skybox: 'default',
+    xray: false, utilityXray: true, utilityTrails: true };
   assert.match((await command('scene', { ...scene, hudMode: 'native' })).body.error, /Invalid Cinematic command/);
+  assert.match((await command('scene', { ...scene, utilityTrails: '1' })).body.error, /Invalid Cinematic command/);
   assert.match((await command('scene', { ...scene, skybox: 'materials/skybox/a";quit.vmat_c' })).body.error, /Invalid Cinematic command/);
   assert.match((await post('cinematic-command', { id: 'another session', action: 'pause' })).body.error, /session has changed/);
 

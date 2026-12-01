@@ -36,7 +36,7 @@ To delete a saved config, select it under **Settings → Capture graphics** and 
 
 **Demo HUD** uses the standard CS2 replay layout. **Native player HUD** adds the optional pinned HLAE fork and can hide the radar. [HUD compatibility](setup.md#native-player-hud)
 
-**Interface** controls assists, death notice duration, and kill feed player filtering. **Permanent death notices** carries the feed across consecutive clips with the same filter. Cinematics can fast-forward gaps at up to 8×, then return to normal speed for the next clip.
+**Interface** controls assists, death notice duration, kill feed player filtering, and the three spectator effects. **Player X-ray** shows player outlines, **Utility X-ray** shows grenade outlines, and **Utility trails** shows grenade flight paths. **Permanent death notices** carries the feed across consecutive clips with the same filter. Cinematics can fast-forward gaps at up to 8×, then return to normal speed for the next clip.
 
 **Recording** can mute voice chat, radio, and music separately. Radio muting includes round-win announcements. When a following clip needs radio again, Cinematics opens a fresh CS2 session.
 
@@ -46,7 +46,7 @@ To delete a saved config, select it under **Settings → Capture graphics** and 
 
 Open **Cinematic**, then scrub to a start point or choose a player and moment. **Go to moment** positions the playhead two seconds before the event. **Open editor** loads the demo in CS2. Keep the browser and CS2 available so you can edit the timeline in one window and position the camera in the other.
 
-Use **Scene** to change HUD visibility, depth of field, or the skybox while editing. The HUD starts off. Choose **Death notices only** when you want a kill feed in the shot. **Saved clip visuals** loads the visual portion of a Video generator clip preset when you open the editor.
+Use **Scene** to change HUD visibility, depth of field, the skybox, and spectator effects while editing. The HUD and spectator effects start off. Choose **Death notices only** when you want a kill feed in the shot. **Saved clip visuals** loads the visual portion of a Video generator clip preset when you open the editor.
 
 1. Choose **Free camera**, position it in CS2, and use **Add keyframe** with the demo paused. Choose **Player POV** to return to the selected player.
 2. Scrub forward, reposition the camera, and add another key. Select a key to adjust its time, position, rotation, or FOV. **Go to key** restores that view.

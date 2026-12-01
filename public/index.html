@@ -11,10 +11,10 @@
     --line: #2a2a2a; --border: #3a3a3a; --ink: #fff; --body: #ccc; --muted: #a0a0a0;
     --accent: #faff69; --accent-active: #e6eb52; --accent-disabled: #3a3a1f; --selected: #30301e;
     --gutter: clamp(12px, 2.5vw, 32px);
-    background: var(--canvas); color: var(--ink); scrollbar-gutter: stable;
+    height: 100%; background: var(--canvas); color: var(--ink); scrollbar-gutter: stable;
   }
   * { box-sizing: border-box }
-  body { margin: 0 }
+  body { margin: 0; min-height: 100%; display: flex; flex-direction: column }
   :root[data-theme="light"] {
     color-scheme: light;
     --canvas: #ebe9e2; --inset: #faf9f4; --panel: #f5f3ed; --raised: #e7e5dd;
@@ -26,8 +26,10 @@
     --line: #31445d; --border: #405571; --ink: #f6f8fe; --body: #d0daea; --muted: #a7b9d3;
     --accent: #b6d9ff; --accent-active: #98c7ff; --accent-disabled: #394c62; --selected: #2c4561;
   }
-  :root[data-background="gradient"] { background: radial-gradient(ellipse at 85% 0%, var(--selected), transparent 55%), var(--canvas); }
-  :root[data-background="grid"] { background: repeating-linear-gradient(90deg, transparent 0 39px, var(--line) 40px), var(--canvas); }
+  :root[data-background="grid"] main {
+    background-image: linear-gradient(to top, var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+    background-size: 40px 40px;
+  }
   .layout { width: min(1280px, calc(100% - 2 * var(--gutter))); margin-inline: auto }
   header { border-bottom: 1px solid var(--line) }
   .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; padding-block: 8px }
@@ -40,7 +42,7 @@
   nav { display: flex; gap: 4px; flex-wrap: wrap }
   nav button { background: transparent; border-color: transparent; color: var(--muted) }
   nav button[aria-current=page] { background: var(--panel); color: var(--ink); border-color: var(--border) }
-  main { padding-block: 24px 40px }
+  main { flex: 1; padding-block: 24px 40px }
   .workspace { display: grid; grid-template-columns: clamp(220px, 21%, 264px) minmax(0, 1fr); gap: 16px; align-items: start }
   .library, .screen { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0 }
   .library { position: sticky; top: 16px }
@@ -202,9 +204,9 @@
     </nav>
   </div>
 </header>
-<main class="layout">
+<main>
   <p id="message" role="status" aria-live="polite"></p>
-  <div class="workspace">
+  <div class="workspace layout">
     <aside class="library" aria-label="Demo library">
       <section class="stack">
         <h2>Demo library</h2>
@@ -364,6 +366,11 @@
           <label>Depth of field<select id="cineDof"><option value="off">Off</option><option value="soft">Soft</option><option value="universal">Medium</option><option value="strong">Strong</option></select></label>
           <label class="check"><input id="cineNearDof" type="checkbox"> Blur nearby objects</label>
           <label>Skybox<button id="cineSkybox" type="button" class="secondary">Map default</button></label>
+          <div class="setting-checks">
+            <label class="check"><input type="checkbox" data-cine-effect="xray"> Player X-ray</label>
+            <label class="check"><input type="checkbox" data-cine-effect="utilityXray"> Utility X-ray</label>
+            <label class="check"><input type="checkbox" data-cine-effect="utilityTrails"> Utility trails</label>
+          </div>
         </section>
         <section class="stack">
           <h3>Replay moments</h3>
@@ -450,7 +457,7 @@
           <h3>Workspace appearance</h3>
           <div class="field-grid">
             <label>Theme<select id="theme"><option value="dark">Dark</option><option value="light">Light</option><option value="blue">Blue</option></select></label>
-            <label>Background<select id="background"><option value="solid">Solid</option><option value="gradient">Gradient</option><option value="grid">Grid</option></select></label>
+            <label>Background<select id="background"><option value="solid">Solid</option><option value="grid">Grid</option></select></label>
             <label>UI scale<select id="scale"><option>85</option><option selected>100</option><option>115</option><option>130</option></select></label>
             <label>Language<select id="language"><option value="en">English</option><option value="es">Español</option></select></label>
           </div>
@@ -1086,7 +1093,9 @@ const clipFields = [
   { area: 'Interface', key: 'hudMode', label: 'HUD', values: { demo: 'Demo HUD', native: 'Native player HUD', notices: 'Death notices only' } },
   { area: 'Interface', key: 'deathNoticeSeconds', label: 'Death notice duration (seconds)', min: 0, max: 999999, step: 0.1 },
   { area: 'Interface', key: 'hideRadar', label: 'Hide Native HUD radar', checkbox: true, inherit: true },
-  { area: 'Interface', key: 'xray', label: 'Show X-ray', checkbox: true, inherit: true },
+  { area: 'Interface', key: 'xray', label: 'Player X-ray', checkbox: true, inherit: true },
+  { area: 'Interface', key: 'utilityXray', label: 'Utility X-ray', checkbox: true },
+  { area: 'Interface', key: 'utilityTrails', label: 'Utility trails', checkbox: true },
   { area: 'Interface', key: 'permanentDeathNotices', label: 'Permanent death notices', checkbox: true },
   { area: 'Interface', key: 'hideAssists', label: 'Hide assists', checkbox: true },
   { area: 'Interface', key: 'killfeedPlayerIds', label: 'Kill feed players' },
@@ -1120,6 +1129,7 @@ function sequenceOptions(sequence, bulk = false) {
   nav.setAttribute('aria-label', 'Clip settings categories');
   options.append(nav);
   let durationInput;
+  let refreshUtilityXray;
   const fields = clipFields.filter(field => bulk || field.key !== 'povSteamId');
   for (const area of new Set(fields.map(field => field.area))) {
     const panel = document.createElement('div');
@@ -1179,7 +1189,13 @@ function sequenceOptions(sequence, bulk = false) {
           input.checked = sequence[key] === true;
           input.indeterminate = threeStates && sequence[key] === undefined;
           if (key === 'permanentDeathNotices' && durationInput) durationInput.disabled = input.checked;
+          if (key === 'utilityXray') input.disabled = sequence.utilityTrails === true;
+          if (key === 'utilityTrails') {
+            if (input.checked) sequence.utilityXray = true;
+            refreshUtilityXray();
+          }
         };
+        if (key === 'utilityXray') refreshUtilityXray = update;
         update();
         input.onchange = () => {
           if (threeStates && sequence[key] === false) delete sequence[key];
@@ -1326,6 +1342,7 @@ $('editGroup').onclick = async () => {
     for (const clip of sequences) {
       if (!scope.value || (scope.value === '$selected' ? selectedClips.has(clip) : 'group:' + clipGroup(clip) === scope.value)) {
         Object.assign(clip, draft);
+        if (clip.utilityTrails) clip.utilityXray = true;
       }
     }
     $('groupDialog').close();
@@ -2073,6 +2090,7 @@ $('deleteGraphics').onclick = async () => {
 };
 let liveCinematic;
 let cineScene = { hudMode: $('cinematicHud').value, depthOfField: 'off', nearDof: false, skybox: 'default' };
+const cineEffectInputs = document.querySelectorAll('[data-cine-effect]');
 let cineVisualPresets = new Map();
 let cineCommandPending = false;
 let cineCommandVersion = 0;
@@ -2197,6 +2215,10 @@ function refreshCinematic() {
   $('cineSkybox').textContent = cineScene.skybox === 'default' ? 'Map default' :
     skyboxItems.find(item => item.material === cineScene.skybox)?.label || fileName(cineScene.skybox).replace(/\.vmat_c$/, '');
   for (const id of ['cinematicHud', 'cineDof', 'cineSkybox']) $(id).disabled = sceneLocked;
+  for (const input of cineEffectInputs) {
+    input.checked = Boolean(cineScene[input.dataset.cineEffect]);
+    input.disabled = sceneLocked || (input.dataset.cineEffect === 'utilityXray' && cineScene.utilityTrails === true);
+  }
   $('cineNearDof').disabled = sceneLocked || cineScene.depthOfField === 'off';
   $('cinematicAppearance').disabled = cineIsOpen(session);
   $('cineNoticeOptions').hidden = cineScene.hudMode !== 'notices';
@@ -2273,6 +2295,7 @@ function ingestCinematic(session) {
 
 function updateCinematicScene(changes) {
   const scene = { ...cineScene, ...changes };
+  if (scene.utilityTrails) scene.utilityXray = true;
   if (cineIsOpen(liveCinematic)) cinematicCommand('scene', scene);
   else {
     cineScene = scene;
@@ -2398,6 +2421,9 @@ $('openCinematic').onclick = () => startCinematic();
 $('cinematicHud').onchange = event => updateCinematicScene({ hudMode: event.target.value });
 $('cineDof').onchange = event => updateCinematicScene({ depthOfField: event.target.value });
 $('cineNearDof').onchange = event => updateCinematicScene({ nearDof: event.target.checked });
+for (const input of cineEffectInputs) {
+  input.onchange = () => updateCinematicScene({ [input.dataset.cineEffect]: input.checked });
+}
 $('cineSkybox').onclick = () => openSkyboxes(cineScene.skybox, skybox => updateCinematicScene({ skybox }), true);
 $('cinematicAppearance').onchange = event => {
   const { depthOfField = 'off', nearDof = false, skybox = 'default' } = cineVisualPresets.get(event.target.value) || {};

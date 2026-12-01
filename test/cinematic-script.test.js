@@ -38,6 +38,7 @@ test('Cinematic camera edits use rendered poses and preview and capture stop at 
     },
     getMainCampath: () => camera,
     getDemoTick: () => tick,
+    getEntityFromIndex: slot => slot === 1 ? { isPlayerController: () => true, getSteamId: () => '76561198000000000' } : undefined,
     getDemoTime: () => tick / 64,
     getCurTime: () => 20 + tick / 64,
     isPlayingDemo: () => true,
@@ -53,7 +54,9 @@ test('Cinematic camera edits use rendered poses and preview and capture stop at 
   const cinematic = { tick, socketUrl: 'ws://127.0.0.1/session', pathFile: 'C:/camera.xml', durationTicks: 500,
     commands: [], audioCommands: [], look: [], hidePlaybackHud: [], players: [], moments: [],
     scene: cinematicScene({ hudMode: 'off', depthOfField: 'off', nearDof: false, skybox: 'default' }) };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'cinematic-script.js'), 'utf8'), {
+  const script = ['spectator-effects.js', 'cinematic-script.js']
+    .map(file => fs.readFileSync(path.join(__dirname, '..', 'src', file), 'utf8')).join('\n');
+  vm.runInNewContext(script, {
     mirv, cinematic, Date: { now: () => now }, AdvancedfxConCommand: class { register() {} },
     AdvancedfxCampathIterator: Iterator, AdvancedfxCampathValue: CampathValue,
     AdvancedfxMathVector3: Vector3, AdvancedfxMathQEulerAngles: Euler,
@@ -84,16 +87,28 @@ test('Cinematic camera edits use rendered poses and preview and capture stop at 
   assert.equal(paused, true);
   assert.equal(states.at(-1).scene.hudMode, 'off');
   assert.ok(commands.includes('cl_drawhud 0'));
-  const scene = { hudMode: 'notices', depthOfField: 'soft', nearDof: true, skybox: 'materials/skybox/sky_dust.vmat_c' };
+  const scene = { hudMode: 'notices', depthOfField: 'soft', nearDof: true, skybox: 'materials/skybox/sky_dust.vmat_c',
+    xray: false, utilityXray: true, utilityTrails: false };
   assert.deepEqual((await action('scene', cinematicScene(scene))).scene, scene);
   assert.ok(commands.includes('cl_drawhud 1'));
   assert.ok(commands.includes('cl_draw_only_deathnotices 1'));
   assert.ok(commands.includes('r_dof_override_near_crisp 42'));
   assert.ok(commands.includes('mirv_sky material "materials/skybox/sky_dust.vmat_c"'));
+  assert.ok(commands.includes('spec_show_xray 1'));
+  assert.ok(commands.includes('mirv_glow players set x76561198000000000 0'));
+  assert.ok(commands.includes('mirv_glow projectiles smokes CT 1'));
+  const trailsOnly = { ...scene, utilityXray: false, utilityTrails: true };
+  const before = commands.length;
+  assert.deepEqual((await action('scene', cinematicScene(trailsOnly))).scene, { ...trailsOnly, utilityXray: true });
+  assert.ok(commands.slice(before).includes('mirv_glow projectiles smokes CT 1'));
+  assert.ok(commands.slice(before).includes('mirv_glow players set x76561198000000000 0'));
+  assert.ok(commands.slice(before).includes('sv_grenade_trajectory_time_spectator 4'));
   assert.equal((await action('add')).keys[0].x, 12);
+  const beforeSeek = commands.length;
   await action('seek', 160);
   await frame(160, 52);
-  assert.equal(commands.filter(command => command === 'mirv_sky material "materials/skybox/sky_dust.vmat_c"').length, 2);
+  assert.ok(commands.slice(beforeSeek).includes('mirv_sky material "materials/skybox/sky_dust.vmat_c"'));
+  assert.ok(commands.slice(beforeSeek).includes('sv_grenade_trajectory_time_spectator 4'));
   const second = (await action('add')).keys[1];
   assert.equal(second.tick, 160);
   assert.equal((await action('save')).saved, true);

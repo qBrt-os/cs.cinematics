@@ -46,7 +46,8 @@ const simpleCinematicActions = new Set(['play', 'pause', 'next', 'previous', 'fr
 
 function validCinematicScene(scene) {
   return scene && ['off', 'notices'].includes(scene.hudMode) && depthOfFieldPresets.has(scene.depthOfField) &&
-    typeof scene.nearDof === 'boolean' && typeof scene.skybox === 'string' && validAppearance({ skybox: scene.skybox });
+    typeof scene.nearDof === 'boolean' && typeof scene.skybox === 'string' && validAppearance({ skybox: scene.skybox }) &&
+    [scene.xray, scene.utilityXray, scene.utilityTrails].every(value => value === undefined || typeof value === 'boolean');
 }
 
 function validCinematicAction(session, action, value) {
@@ -153,14 +154,14 @@ function validProject(project) {
   return { version: 1, demo, sequences: project.sequences };
 }
 
-const clipOptions = ['recordAudio', 'recordDepth', 'xray', 'hudMode', 'hideFlash', 'cameraPath', 'frameSampling', 'fov',
+const clipOptions = ['recordAudio', 'recordDepth', 'xray', 'utilityXray', 'utilityTrails', 'hudMode', 'hideFlash', 'cameraPath', 'frameSampling', 'fov',
   'depthOfField', 'deathNoticeSeconds', 'permanentDeathNotices', 'hideAssists', 'muteMusic', 'muteVoiceChat', 'muteGameCallouts',
   'hideRadar', 'killfeedPlayerIds', 'povSteamId', ...appearanceKeys];
 function validClipOptions(options) {
-  const { recordAudio, recordDepth, xray, hudMode, hideFlash, cameraPath, frameSampling, fov,
+  const { recordAudio, recordDepth, xray, utilityXray, utilityTrails, hudMode, hideFlash, cameraPath, frameSampling, fov,
     depthOfField, deathNoticeSeconds, permanentDeathNotices, hideAssists, muteMusic, muteVoiceChat, muteGameCallouts,
     hideRadar, killfeedPlayerIds, povSteamId } = options;
-  return validAppearance(options) && [recordAudio, recordDepth, xray, hideFlash, permanentDeathNotices, hideAssists, muteMusic,
+  return validAppearance(options) && [recordAudio, recordDepth, xray, utilityXray, utilityTrails, hideFlash, permanentDeathNotices, hideAssists, muteMusic,
     muteVoiceChat, muteGameCallouts, hideRadar]
     .every(value => value === undefined || typeof value === 'boolean') &&
     (hudMode === undefined || ['demo', 'native', 'notices'].includes(hudMode)) &&

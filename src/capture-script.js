@@ -165,11 +165,12 @@
         mirv.message('Cinematics: clip ' + (index + 1) + ' POV selected at tick ' + tick + '\n');
         mirv.exec('spec_player ' + playerIndex);
         if (clip.nativeHud) mirv.exec('spec_mode 2');
+        applySpectatorEffects(clip.spectatorEffects);
         for (const command of clip.cameraCommands) {
           const [name, value] = command.split(' ');
           const depthOfField = name.startsWith('r_dof_override');
           if ((depthOfField || (index + 1 < capture.clips.length &&
-              /^(cl_|spec_show_xray$|snd_(musicvolume|voipvolume)$)/.test(name))) &&
+              /^(cl_|snd_(musicvolume|voipvolume)$)/.test(name))) &&
               typeof AdvancedfxCVar !== 'undefined') {
             try {
               const cvar = new AdvancedfxCVar(AdvancedfxCVar.getIndexFromName(name));

@@ -11,6 +11,7 @@ const { installSkybox, listSkyboxes } = require('../src/skyboxes');
 const inputOverlay = require('../public/input-overlay');
 const { sizeRenderJobs } = require('../src/render-size');
 const { validGraphicsVideo, readGraphicsConfigs, saveGraphicsConfig, deleteGraphicsConfig } = require('../src/graphics-config');
+const replayScript = name => ['spectator-effects.js', name].map(file => fs.readFileSync(path.join(__dirname, '..', 'src', file), 'utf8')).join('\n');
 
 test('capture graphics configs save independently and reject invalid replacements', t => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'cinematics-graphics-'));
@@ -160,8 +161,8 @@ test('Cinematic console controls seek, switch POV and report recording', () => {
     },
   };
   const cinematic = { tick, commands: [], audioCommands: [], look: [], hidePlaybackHud: ['demo_ui_mode 0'],
-    scene: { hud: ['cl_drawhud 0'], visuals: [] }, players: [player], moments: [300, 500] };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'cinematic-script.js'), 'utf8'),
+    scene: { options: { xray: false }, hud: ['cl_drawhud 0'], visuals: [] }, players: [player], moments: [300, 500] };
+  vm.runInNewContext(replayScript('cinematic-script.js'),
     { AdvancedfxConCommand, mirv, cinematic });
   const frame = () => handlers.clientFrameStageNotify({ isBefore: false });
   frame();
@@ -268,6 +269,7 @@ function captureHarness(capture) {
   let now = 0;
   let tick = 64;
   const cvars = { cl_drawhud_force_radar: 0, snd_musicvolume: 0.7, snd_voipvolume: 0.8, r_dof_override: false,
+    spec_show_xray: false, sv_grenade_trajectory_time_spectator: 0,
     r_dof_override_near_blurry: -25, r_dof_override_near_crisp: 0, r_dof_override_far_crisp: 180,
     r_dof_override_far_blurry: 2000 };
   let savedRadar;
@@ -289,10 +291,11 @@ function captureHarness(capture) {
         cvars.cl_drawhud_force_radar = 1;
       } else if (command === 'mirv_pov 0') cvars.cl_drawhud_force_radar = savedRadar;
       const [name, value] = command.split(' ');
-      if (name in cvars) cvars[name] = Number(value);
+      if (name in cvars) cvars[name] = typeof cvars[name] === 'boolean' ? value !== '0' : Number(value);
     } };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'capture-script.js'), 'utf8'),
-    { capture, mirv, AdvancedfxCVar, Date: { now: () => now } });
+  vm.runInNewContext(replayScript('capture-script.js'),
+    { capture: { ...capture, clips: capture.clips.map(clip => ({ spectatorEffects: {}, ...clip })) },
+      mirv, AdvancedfxCVar, Date: { now: () => now } });
   return { commands, cvars, frame(nextTick = tick, elapsed = 0) {
     tick = nextTick;
     now += elapsed;
@@ -322,14 +325,18 @@ test('records two clips in one playback, waiting for closure before seeking back
   const hidden = ['demo_ui_mode 0', 'cl_trueview_show_status 0'];
   const first = { steamId, startTick: 128, endTick: 192, nativeHud: true, radarCommands: [], killfeedCommands: [],
     cameraCommands: ['cl_draw_only_deathnotices 0'], commands: ['setup 1'], reset: ['mirv_pov 0'],
-    cleanup: ['remove 1'] };
-  const second = { ...first, startTick: 96, endTick: 160, nativeHud: false, commands: ['setup 2'], reset: [] };
+    cleanup: ['remove 1'], spectatorEffects: { xray: false, utilityXray: true, utilityTrails: true } };
+  const second = { ...first, startTick: 96, endTick: 160, nativeHud: false, commands: ['setup 2'], reset: [],
+    spectatorEffects: {} };
   const capture = { warmup: 64, commands: ['playdemo "test.dem"'], hidePlaybackHud: hidden, clips: [first, second] };
-  const { commands, frame, onStart, onEnd } = captureHarness(capture);
+  const { commands, cvars, frame, onStart, onEnd } = captureHarness(capture);
   frame();
   frame();
   assert.deepEqual(commands.slice(-3), ['cl_draw_only_deathnotices 0', ...hidden]);
   assert(commands.includes('spec_mode 2'));
+  assert.equal(cvars.spec_show_xray, true);
+  assert.equal(cvars.sv_grenade_trajectory_time_spectator, 4);
+  assert(commands.includes('mirv_glow projectiles flashbangs T 1'));
   assert(!commands.includes('mirv_pov 1'));
   frame(80);
   assert(commands.includes('mirv_pov 1'));
@@ -351,6 +358,9 @@ test('records two clips in one playback, waiting for closure before seeking back
   assert.equal(commands.at(-1), 'demo_resume');
   frame(32);
   frame(64);
+  assert.equal(cvars.spec_show_xray, false);
+  assert.equal(cvars.sv_grenade_trajectory_time_spectator, 0);
+  assert(commands.includes('mirv_glow projectiles flashbangs T 0'));
   const secondStart = commands.length;
   frame(92);
   frame(96);

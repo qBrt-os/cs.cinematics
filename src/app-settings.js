@@ -5,6 +5,7 @@ const workspace = path.join(__dirname, '..');
 const settingsFile = path.join(workspace, 'projects', 'app-settings.data');
 const defaults = { theme: 'dark', background: 'solid', scale: 100, language: 'en',
   cs2Path: '', ffmpegPath: '', hlaePath: '' };
+const backgrounds = new Set(['solid', 'grid']);
 const toolNames = { cs2Path: 'cs2.exe', ffmpegPath: 'ffmpeg.exe', hlaePath: 'HLAE.exe' };
 
 function readAppSettings() {
@@ -15,7 +16,9 @@ function readAppSettings() {
     if (error instanceof SyntaxError) return { ...defaults };
     throw error;
   }
-  return Object.fromEntries(Object.entries(defaults).map(([key, value]) => [key, settings[key] ?? value]));
+  const result = Object.fromEntries(Object.entries(defaults).map(([key, value]) => [key, settings[key] ?? value]));
+  if (!backgrounds.has(result.background)) result.background = defaults.background;
+  return result;
 }
 
 function toolPaths(settings) {
@@ -40,7 +43,7 @@ function checkTools(paths) {
 function saveAppSettings(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Invalid workspace settings.');
   const settings = Object.fromEntries(Object.entries(defaults).map(([key, value]) => [key, input[key] ?? value]));
-  if (!['dark', 'light', 'blue'].includes(settings.theme) || !['solid', 'gradient', 'grid'].includes(settings.background) ||
+  if (!['dark', 'light', 'blue'].includes(settings.theme) || !backgrounds.has(settings.background) ||
       ![85, 100, 115, 130].includes(settings.scale) || !['en', 'es'].includes(settings.language)) {
     throw new Error('Invalid workspace appearance settings.');
   }

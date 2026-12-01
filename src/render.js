@@ -105,7 +105,7 @@ function depthOfFieldCommands(preset, nearDof = false) {
   ];
 }
 
-function cinematicScene({ hudMode, depthOfField, nearDof, skybox }) {
+function cinematicScene({ hudMode, depthOfField, nearDof, skybox, xray = false, utilityXray = false, utilityTrails = false }) {
   const notices = Number(hudMode === 'notices');
   const hud = [`cl_draw_only_deathnotices ${notices}`, `cl_drawhud ${notices}`];
   const visuals = [
@@ -113,7 +113,13 @@ function cinematicScene({ hudMode, depthOfField, nearDof, skybox }) {
     ...appearanceCommands({ skybox }).commands,
     ...(skybox === 'default' ? ['mirv_sky material default'] : []),
   ];
-  return { options: { hudMode, depthOfField, nearDof, skybox }, hud, visuals };
+  return { options: { hudMode, depthOfField, nearDof, skybox, xray, utilityXray: utilityXray || utilityTrails, utilityTrails }, hud, visuals };
+}
+
+async function writeReplayScript(file, data, runtime) {
+  const [effects, script] = await Promise.all(['spectator-effects.js', runtime]
+    .map(name => fs.readFile(path.join(__dirname, name), 'utf8')));
+  await fs.writeFile(file, data + effects + '\n' + script);
 }
 
 function gamePath(file) {
@@ -299,7 +305,7 @@ async function cinematicSession(demo, settings, folder, signal, onRunning) {
     scene: cinematicScene(settings.scene), look: appearanceCommands({ ...settings.look, skybox: undefined }).commands,
     players: settings.players ?? [], moments: settings.moments ?? [],
     hidePlaybackHud })};\n`;
-  await fs.writeFile(script, data + await fs.readFile(path.join(__dirname, 'cinematic-script.js'), 'utf8'));
+  await writeReplayScript(script, data, 'cinematic-script.js');
   await waitForCapture(launcher, launchReplay(launcher, profile, script, settings), null, signal, null, game => {
     if (game) onRunning();
   }, takes);
@@ -465,7 +471,6 @@ async function* renderClipSession(demo, attempts, settings, folder, signal, prog
     clips: captures.map(({ sequence, raw, rawVideo }) => {
       const appearance = appearanceCommands(sequence);
       const cameraCommands = [...hudCommands(sequence), ...depthOfFieldCommands(sequence.depthOfField, sequence.nearDof), ...appearance.commands];
-      if (sequence.xray !== undefined) cameraCommands.push(`spec_show_xray ${Number(sequence.xray)}`);
       if (sequence.fov !== undefined) cameraCommands.push(`mirv_fov ${sequence.fov}`);
       if (sequence.hideFlash !== undefined) cameraCommands.push(`mirv_noflash ${Number(sequence.hideFlash)}`);
       if (sequence.cameraPath) cameraCommands.push(`mirv_campath load "${gamePath(sequence.cameraPath)}"`, 'mirv_campath enabled 1');
@@ -491,10 +496,10 @@ async function* renderClipSession(demo, attempts, settings, folder, signal, prog
         nativeHud: sequence.hudMode === 'native', permanentDeathNotices: sequence.permanentDeathNotices,
         deathNoticeLifetime: deathNoticeLifetime(sequence), radarCommands: radarCommands(sequence),
         killfeedCommands: killfeedCommands(sequence.killfeedPlayerIds, sequence.hideAssists),
+        spectatorEffects: { xray: sequence.xray, utilityXray: sequence.utilityXray, utilityTrails: sequence.utilityTrails },
         commands, cameraCommands, reset, cleanup };
     }) };
-  await fs.writeFile(script, `const capture = ${JSON.stringify(capture)};\n` +
-    await fs.readFile(path.join(__dirname, 'capture-script.js'), 'utf8'));
+  await writeReplayScript(script, `const capture = ${JSON.stringify(capture)};\n`, 'capture-script.js');
   const report = path.join(folder, captures.length === 1 ? 'ffmpeg-capture.log' : 'ffmpeg-%t.log');
   let announced = -1;
   progress(0, 'Launching CS2 and loading replay');

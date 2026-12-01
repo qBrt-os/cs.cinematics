@@ -113,6 +113,7 @@
   function applyScene() {
     runAppearance(scene.hud);
     runAppearance(scene.visuals);
+    applySpectatorEffects(scene.options);
     run(cinematic.hidePlaybackHud);
   }
 
