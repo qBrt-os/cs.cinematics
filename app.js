@@ -404,8 +404,8 @@ async function request(req, res) {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': html.length });
       return res.end(html);
     }
-    if (req.method === 'GET' && url.pathname === '/input-overlay.js') {
-      const script = fs.readFileSync(path.join(__dirname, 'public', 'input-overlay.js'));
+    if (req.method === 'GET' && ['/input-overlay.js', '/radar-camera.js'].includes(url.pathname)) {
+      const script = fs.readFileSync(path.join(__dirname, 'public', path.basename(url.pathname)));
       res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Content-Length': script.length });
       return res.end(script);
     }

@@ -658,6 +658,7 @@
   <div class="row actions"><label>Apply to<select id="groupScope"></select></label><div class="row"><button id="confirmGroup">Apply settings</button><button class="secondary" data-close="groupDialog">Cancel</button></div></div>
 </dialog>
 <script src="/input-overlay.js"></script>
+<script src="/radar-camera.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 let current = null;
@@ -673,6 +674,8 @@ let positionRequest = 0;
 let radarReplay;
 let radarAnimation;
 let radarEffects = [];
+let radarView;
+let radarAutoZoom = true;
 const workspaces = new Map();
 let loadedDemos = [];
 let localDemos = [];
@@ -746,31 +749,40 @@ function drawPositions(players = lastPositions) {
   const canvas = $('positions');
   const ctx = canvas.getContext('2d');
   const { width, height } = canvas;
+  const focus = radarView?.focus && radarCamera.center(radarView.focus);
+  const target = (radarAutoZoom && focus) || players.find(player => player.steamid === playerId) || focus;
   ctx.clearRect(0, 0, width, height);
   ctx.strokeStyle = '#263749';
   for (let x = 0; x < width; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke(); }
   for (let y = 0; y < height; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke(); }
   if (radar?.complete && radar.naturalWidth && current?.overview) {
-    const zoom = Number($('radarZoom').value);
-    const scale = Math.min(width / radar.naturalWidth, height / radar.naturalHeight) * zoom;
     const { x, y, scale: units } = current.overview;
-    const focus = players.find(player => player.steamid === playerId);
+    const fullScale = Math.min(width / radar.naturalWidth, height / radar.naturalHeight);
+    const zoom = viewZoom(fullScale / units);
+    const scale = fullScale * zoom;
     const viewWidth = radar.naturalWidth * scale;
     const viewHeight = radar.naturalHeight * scale;
     const center = (coordinate, dim, size) => size < dim ? (dim - size) / 2 : Math.max(dim - size, Math.min(0, dim / 2 - coordinate));
-    const left = center(focus ? (focus.X - x) / units * scale : viewWidth / 2, width, viewWidth);
-    const top = center(focus ? (y - focus.Y) / units * scale : viewHeight / 2, height, viewHeight);
+    const left = center(target ? (target.X - x) / units * scale : viewWidth / 2, width, viewWidth);
+    const top = center(target ? (y - target.Y) / units * scale : viewHeight / 2, height, viewHeight);
     ctx.drawImage(radar, left, top, viewWidth, viewHeight);
     drawPlayers(player => [left + (player.X - x) / units * scale, top + (y - player.Y) / units * scale]);
     return;
   }
-  if (!players.length) return;
-  const xs = players.map(player => player.X);
-  const ys = players.map(player => player.Y);
-  const left = Math.min(...xs);
-  const bottom = Math.min(...ys);
-  const scale = Math.min((width - 120) / Math.max(1, Math.max(...xs) - left), (height - 100) / Math.max(1, Math.max(...ys) - bottom));
-  drawPlayers(player => [48 + (player.X - left) * scale, height - 50 - (player.Y - bottom) * scale]);
+  if (!radarView?.world) return;
+  const fullScale = radarCamera.fitScale(radarView.world, width, height);
+  const zoom = viewZoom(fullScale);
+  const center = (zoom > 1 && target) || radarCamera.center(radarView.world);
+  const scale = fullScale * zoom;
+  drawPlayers(player => [width / 2 + (player.X - center.X) * scale, height / 2 - (player.Y - center.Y) * scale]);
+  function viewZoom(fullScale) {
+    const slider = $('radarZoom');
+    if (radarAutoZoom && radarView?.focus) {
+      const zoom = radarCamera.fitScale(radarView.focus, width, height) / fullScale;
+      slider.value = Math.max(1, Math.min(Number(slider.max), Math.floor(zoom * 10) / 10));
+    }
+    return Number(slider.value);
+  }
   function drawPlayers(project) {
     for (const player of players) drawPlayer(player, ...project(player));
     for (const effect of radarEffects) {
@@ -817,9 +829,12 @@ function stopRadar() {
 function resetRadar() {
   radarReplay = undefined;
   radarEffects = [];
+  radarView = undefined;
+  radarAutoZoom = true;
   stopRadar();
   $('radarTime').disabled = true;
   $('radarTime').value = 0;
+  $('radarZoom').value = 1;
 }
 function radarFrame(tick) {
   const frame = radarReplay.frames.findLast(([at]) => at <= tick) ?? radarReplay.frames[0];
@@ -860,6 +875,7 @@ async function selectEvent(index) {
   const demo = current.demo;
   const request = ++positionRequest;
   resetRadar();
+  drawPositions([]);
   $('playRadar').disabled = true;
   $('positionLabel').textContent = 'Loading round replay…';
   $('previousEvent').disabled = index <= 0;
@@ -869,7 +885,8 @@ async function selectEvent(index) {
   }
   $('cinematicTick').value = tick;
   const round = event.total_rounds_played;
-  const last = Number.isInteger(round) ? eventsForPlayer.findLast(item => item.total_rounds_played === round).tick : tick;
+  const moments = Number.isInteger(round) ? eventsForPlayer.filter(item => item.total_rounds_played === round && item.tick >= tick) : [event];
+  const last = moments.at(-1).tick;
   const roundEnd = Number.isInteger(round) ? current.rounds.find(item => item.round === round + 1 && item.tick >= last)?.tick : undefined;
   const start = Math.max(0, tick - 3 * 64);
   const end = Math.min(last + 2 * 64, roundEnd ?? Infinity, current.durationTicks ?? 2147483647);
@@ -878,6 +895,7 @@ async function selectEvent(index) {
     if (request !== positionRequest) return;
     if (!data.frames.some(([, players]) => players.length)) throw new Error('This part of the demo has no recorded player positions.');
     radarReplay = data;
+    radarView = radarCamera.bounds(data.frames, moments, playerId);
     const control = $('radarTime');
     control.min = data.frames[0][0];
     control.max = data.frames.at(-1)[0];
@@ -892,7 +910,10 @@ async function selectEvent(index) {
     }
   }
 }
-$('radarZoom').oninput = () => drawPositions();
+$('radarZoom').oninput = () => {
+  radarAutoZoom = false;
+  drawPositions();
+};
 $('previousEvent').onclick = () => selectEvent(activeEvent - 1);
 $('nextEvent').onclick = () => selectEvent(activeEvent + 1);
 function renderPlayer() {
