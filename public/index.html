@@ -47,7 +47,7 @@
   .library, .screen { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0 }
   .library { position: sticky; top: 16px }
   [hidden] { display: none !important }
-  section, .card, dialog { min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px }
+  section, .card, dialog, .render-job { min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px }
   dialog { color: inherit; width: min(700px, calc(100% - 32px)); max-height: 85vh; overflow: auto }
   dialog::backdrop { background: #000c }
   dialog > .row + .row, dialog fieldset { margin-top: 14px }
@@ -108,6 +108,36 @@
   .demo-description > div { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere }
   .demo-row-actions { gap: 6px }
   .demo-row-actions button { min-height: 34px; padding: 4px 10px }
+  .render-heading { display: grid; gap: 4px; min-width: 0 }
+  .render-heading small, .render-progress small { font-variant-numeric: tabular-nums }
+  .render-queue-meta { gap: 2px 16px; align-items: center }
+  .render-jobs { list-style: none; margin: 0; padding: 0 }
+  .render-job { gap: 12px; overflow-wrap: anywhere }
+  .render-job[aria-current=true] { border-color: var(--accent) }
+  .render-job-header { display: grid; grid-template-columns: minmax(0, 1fr) max-content; align-items: start }
+  .render-job-header h3 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden }
+  .render-status { --status-color: var(--muted); width: fit-content; padding: 3px 8px; border-radius: 999px;
+    background: color-mix(in srgb, var(--status-color) 14%, var(--inset)); color: var(--status-color); font-size: 12px; font-weight: 650 }
+  .render-status[data-status=Completed] { --status-color: light-dark(#245d3a, #9edbb4) }
+  .render-status[data-status=Running] { --status-color: light-dark(#225783, #a6d4ff) }
+  .render-status[data-status=Failed] { --status-color: light-dark(#942d2d, #ffabab) }
+  .render-status[data-status=Stopped], .render-status[data-status=Interrupted] { --status-color: light-dark(#774a13, #eec480) }
+  .render-progress { display: grid; gap: 5px }
+  .render-progress progress { width: 100%; height: 6px; accent-color: var(--accent) }
+  .render-job-message { margin: 0; color: var(--body) }
+  .render-job-footer, .render-job-actions, .render-files { gap: 6px; align-items: center }
+  .render-job-actions { margin-inline-start: auto }
+  .render-job button { min-height: 34px; max-width: 100%; padding: 4px 10px }
+  .render-job button.secondary:hover:enabled { border-color: var(--muted) }
+  .render-job .render-quiet { background: transparent; border-color: transparent; color: var(--body) }
+  .render-job .render-quiet:hover:enabled { background: var(--raised); border-color: transparent; color: var(--ink) }
+  .render-files button { text-align: left; overflow-wrap: anywhere; font-size: 12px }
+  .render-job details { padding-top: 10px; border-top: 1px solid var(--line) }
+  .render-job details > summary { width: fit-content }
+  .render-clip-list { margin: 0; padding-inline-start: 24px }
+  .render-clip-list > li { padding: 8px 4px; border-top: 1px solid var(--line) }
+  .render-clip-list .row { align-items: center; gap: 8px }
+  .render-clip-info { display: grid; gap: 4px; min-width: 0 }
   .scroll { max-height: max(420px, 60vh); overflow: auto }
   table { border-collapse: collapse; width: 100%; text-align: left }
   th, td { border-bottom: 1px solid var(--line); padding: 9px 8px }
@@ -462,10 +492,17 @@
     </div>
 
     <div class="screen" id="queueScreen" hidden>
-      <section><div class="row actions"><h2>Render queue</h2><div class="row"><button id="pauseQueue" class="secondary" hidden>Pause after job</button><button id="startQueue" disabled>Start queue</button></div></div>
-        <small id="renderDisk" class="muted"></small>
-        <div class="scroll"><table><thead><tr><th>Job</th><th>Status</th><th>Output</th><th>Action</th></tr></thead><tbody id="renders"></tbody></table></div>
-        <p id="emptyRenders" class="empty">No render jobs.</p>
+      <section class="row actions">
+        <div class="render-heading">
+          <h2>Render queue</h2>
+          <div class="row render-queue-meta"><small id="renderSummary"></small><small id="renderDisk"></small></div>
+        </div>
+        <div class="row"><button id="pauseQueue" class="secondary" hidden>Pause after job</button><button id="startQueue" disabled>Start queue</button></div>
+      </section>
+      <ul id="renders" class="stack render-jobs" aria-label="Render jobs" tabindex="-1" hidden></ul>
+      <section id="emptyRenders" class="row actions">
+        <div class="render-heading"><h3>No render jobs</h3><small>Add clips from the Video generator to start a render.</small></div>
+        <button id="openGeneratorFromQueue" class="secondary">Open Video generator</button>
       </section>
     </div>
     <div class="screen" id="settingsScreen" hidden>
@@ -504,6 +541,24 @@
     </div>
   </div>
 </main>
+<template id="renderJobTemplate">
+  <li class="render-job stack">
+    <div class="row actions render-job-header">
+      <div class="render-heading"><h3 data-render="title"></h3><small data-render="meta"></small></div>
+      <span class="render-status" data-render="status"></span>
+    </div>
+    <div class="render-progress" data-render="progress" hidden><small></small><progress></progress></div>
+    <p class="render-job-message" data-render="message" hidden></p>
+    <div class="row actions render-job-footer">
+      <div class="row render-files" data-render="files"></div>
+      <div class="row render-job-actions" data-render="actions"></div>
+    </div>
+    <details data-render="details">
+      <summary data-action="clips">Clip results</summary>
+      <ol class="render-clip-list" data-render="clips"></ol>
+    </details>
+  </li>
+</template>
 <dialog id="overlayDialog" aria-labelledby="overlayTitle">
   <h2 id="overlayTitle">Input overlay</h2>
   <div class="row">
@@ -2598,10 +2653,119 @@ $('openCinematicFolder').onclick = () => openOutput('cinematic');
 
 let lastJobs;
 const renderDetails = new Set();
+const renderDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 function diskLabel(bytes) {
   if (bytes < 1000) return `${bytes} B`;
   const units = bytes >= 1e9 ? [1e9, 'GB'] : bytes >= 1e6 ? [1e6, 'MB'] : [1e3, 'KB'];
   return `${Number((bytes / units[0]).toPrecision(3))} ${units[1]}`;
+}
+function renderJobButton(label, action, click, quiet = false) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = quiet ? 'secondary render-quiet' : 'secondary';
+  button.dataset.action = action;
+  button.textContent = label;
+  button.onclick = click;
+  return button;
+}
+function renderJob(job, active, sessionBusy) {
+  const card = $('renderJobTemplate').content.firstElementChild.cloneNode(true);
+  const field = name => card.querySelector(`[data-render="${name}"]`);
+  const isActive = job.id === active;
+  const settings = job.settings;
+  const status = job.status === 'Running' && !isActive ? 'Interrupted' : job.status;
+  const type = settings.overlayOnly ? 'Input overlay' : settings.output === 'frames' ? 'Image sequence' :
+    settings.encoder === 'av1_amf' ? 'AV1 video' : 'H.264 video';
+  const count = job.sequences.length;
+  const title = job.sequences[0]?.name || type;
+  const created = new Date(job.createdAt);
+  const completed = job.clipResults?.filter(result => result.status === 'Completed').length || 0;
+  card.dataset.job = job.id;
+  if (isActive) card.setAttribute('aria-current', 'true');
+  field('title').textContent = title;
+  field('title').title = title;
+  field('status').textContent = status;
+  field('status').dataset.status = status;
+  field('meta').textContent = [type, `${count} ${count === 1 ? 'clip' : 'clips'}`,
+    !settings.overlayOnly && `${settings.width} × ${settings.height} · ${settings.fps} fps`,
+    !settings.overlayOnly && settings.graphicsProfile,
+    job.savedBytes && !isActive && `${diskLabel(job.savedBytes)} saved`,
+    Number.isFinite(created.getTime()) && renderDate.format(created)]
+    .filter(Boolean).join(' · ');
+  if (isActive && status === 'Running') {
+    const progress = field('progress');
+    progress.hidden = false;
+    progress.firstElementChild.textContent = `${completed} of ${count} clips completed`;
+    const bar = progress.querySelector('progress');
+    bar.max = count;
+    bar.value = completed;
+    bar.setAttribute('aria-label', `Clips completed for ${title}`);
+  }
+  field('message').hidden = !job.message;
+  field('message').textContent = job.message || '';
+
+  const outputButton = file => {
+    const index = job.outputs.indexOf(file);
+    const button = renderJobButton(fileName(file), 'output-' + index, () => openOutput(job.id, index));
+    button.title = `Reveal ${fileName(file)}`;
+    return button;
+  };
+  const details = field('details');
+  details.open = renderDetails.has(job.id);
+  details.ontoggle = () => details.open ? renderDetails.add(job.id) : renderDetails.delete(job.id);
+  const individual = new Set();
+  for (const [index, sequence] of job.sequences.entries()) {
+    const result = job.clipResults?.[index];
+    const clip = document.createElement('li');
+    const row = document.createElement('div');
+    row.className = 'row actions';
+    const info = document.createElement('div');
+    info.className = 'render-clip-info';
+    const header = document.createElement('div');
+    header.className = 'row';
+    const name = document.createElement('strong');
+    name.textContent = sequence.name;
+    header.append(name);
+    const clipStatus = result?.status === 'Running' && !isActive ? 'Interrupted' :
+      result?.status || (status === 'Queued' ? 'Waiting' : '');
+    if (clipStatus) {
+      const badge = document.createElement('small');
+      badge.className = 'render-status';
+      badge.dataset.status = clipStatus;
+      badge.textContent = clipStatus;
+      header.append(badge);
+    }
+    info.append(header);
+    if (result?.message) {
+      const note = document.createElement('small');
+      note.textContent = result.message;
+      info.append(note);
+    }
+    row.append(info);
+    if (result?.outputs?.length) {
+      const files = document.createElement('div');
+      files.className = 'row render-files';
+      for (const file of result.outputs) {
+        individual.add(file);
+        files.append(outputButton(file));
+      }
+      row.append(files);
+    }
+    clip.append(row);
+    field('clips').append(clip);
+  }
+  for (const file of job.outputs) if (!individual.has(file)) field('files').append(outputButton(file));
+  field('files').hidden = !field('files').childElementCount;
+  const finished = status === 'Completed';
+  const start = renderJobButton(isActive ? 'Stop' : status === 'Queued' ? 'Start' : 'Render again', 'start',
+    () => queueAction(isActive ? '/api/render-stop' : '/api/render-start', { id: job.id }), finished);
+  start.disabled = sessionBusy || Boolean(active && !isActive);
+  const folder = renderJobButton('Open folder', 'folder', () => openOutput(job.id), !finished);
+  const remove = renderJobButton('Remove', 'remove', () => queueAction('/api/render-remove', { id: job.id }), true);
+  remove.title = 'Remove the job from the queue and keep its files';
+  remove.disabled = isActive;
+  field('actions').append(...(finished ? [folder, start, remove] : [start, folder, remove]));
+  return card;
 }
 async function refreshRenders() {
   const { jobs, active, runningQueue, pauseRequested, queuePaused, freeBytes, cinematic, graphics, graphicsConfigs = [] } = await api('/api/renders');
@@ -2625,86 +2789,46 @@ async function refreshRenders() {
   refreshGraphicsControls();
   refreshCinematic();
   const sessionBusy = cinematicBusy() || graphicsBusy();
+  $('renderDisk').hidden = !Number.isFinite(freeBytes);
   $('renderDisk').textContent = Number.isFinite(freeBytes) ? `${diskLabel(freeBytes)} free on the render drive` : '';
   const snapshot = JSON.stringify([jobs, active, sessionBusy, runningQueue, pauseRequested, queuePaused]);
   if (lastJobs === snapshot) return;
   lastJobs = snapshot;
-  $('renders').replaceChildren();
+  const queued = jobs.filter(job => job.status === 'Queued').length;
+  const list = $('renders');
+  const focus = document.activeElement;
+  const focusedJob = focus.closest('[data-job]')?.dataset.job;
+  const rank = job => job.id === active ? 0 : job.status === 'Queued' ? 1 : 2;
+  const ordered = [...jobs].sort((a, b) => rank(a) - rank(b) ||
+    (rank(a) === 2 ? b.createdAt - a.createdAt : a.createdAt - b.createdAt));
+  list.replaceChildren(...ordered.map(job => renderJob(job, active, sessionBusy)));
+  list.hidden = !jobs.length;
   $('emptyRenders').hidden = jobs.length > 0;
+  $('renderSummary').hidden = !jobs.length;
+  $('renderSummary').textContent = [`${jobs.length} ${jobs.length === 1 ? 'job' : 'jobs'}`,
+    queued && `${queued} queued`, active && '1 running'].filter(Boolean).join(' · ');
+  if (focusedJob && document.activeElement === document.body) {
+    const card = [...list.children].find(item => item.dataset.job === focusedJob);
+    const replacement = [...(card?.querySelectorAll('[data-action]:not(:disabled)') || [])]
+      .find(item => item.dataset.action === focus.dataset.action);
+    (replacement || (list.hidden ? $('openGeneratorFromQueue') : list)).focus({ preventScroll: true });
+  }
   $('queueCount').textContent = jobs.length ? String(jobs.length) : '';
-  $('startQueue').disabled = Boolean(active) || sessionBusy || !jobs.some(job => job.status === 'Queued');
+  $('startQueue').disabled = Boolean(active) || sessionBusy || !queued;
   $('startQueue').textContent = queuePaused ? 'Resume queue' : 'Start queue';
   $('pauseQueue').hidden = !runningQueue;
   $('pauseQueue').textContent = pauseRequested ? 'Cancel pause' : 'Pause after job';
   $('pauseQueue').onclick = () => queueAction('/api/queue-pause', { pause: !pauseRequested });
-  for (const job of jobs) {
-    const row = $('renders').insertRow();
-    const type = job.settings.overlayOnly ? 'Overlay' : job.settings.output === 'frames' ? 'Image sequence' : 'Video';
-    const saved = job.savedBytes && job.id !== active ? ` · ${diskLabel(job.savedBytes)} saved` : '';
-    const config = !job.settings.overlayOnly && job.settings.graphicsProfile ? ` · ${job.settings.graphicsProfile}` : '';
-    row.insertCell().textContent = `${type} · ${job.sequences.length} ${job.sequences.length === 1 ? 'clip' : 'clips'}${config}${saved}`;
-    const status = job.status === 'Running' && job.id !== active ? 'Interrupted' : job.status;
-    row.insertCell().textContent = [status, job.message].filter(Boolean).join(' · ');
-    const output = row.insertCell();
-    const outputButton = file => {
-      const button = document.createElement('button');
-      button.className = 'secondary';
-      button.textContent = fileName(file);
-      button.title = `Reveal ${fileName(file)}`;
-      button.onclick = () => openOutput(job.id, job.outputs.indexOf(file));
-      return button;
-    };
-    const details = document.createElement('details');
-    const heading = document.createElement('summary');
-    heading.textContent = 'Clip results';
-    details.open = renderDetails.has(job.id);
-    details.ontoggle = () => details.open ? renderDetails.add(job.id) : renderDetails.delete(job.id);
-    details.append(heading);
-    const clips = document.createElement('ol');
-    const individual = new Set();
-    for (const [index, sequence] of job.sequences.entries()) {
-      const result = job.clipResults?.[index];
-      const clip = document.createElement('li');
-      const clipStatus = result?.status === 'Running' && job.id !== active ? 'Interrupted' : result?.status;
-      clip.textContent = [sequence.name, clipStatus || (job.status === 'Queued' ? 'Waiting' : ''), result?.message].filter(Boolean).join(' · ');
-      for (const file of result?.outputs || []) {
-        individual.add(file);
-        clip.append(' ', outputButton(file));
-      }
-      clips.append(clip);
-    }
-    details.append(clips);
-    output.append(details);
-    for (const file of job.outputs) if (!individual.has(file)) output.append(outputButton(file));
-    const button = document.createElement('button');
-    button.className = 'secondary';
-    button.textContent = job.id === active ? 'Stop' : status === 'Queued' ? 'Start' : 'Render again';
-    button.disabled = sessionBusy || Boolean(active && job.id !== active);
-    button.onclick = async () => {
-      try {
-        await post(job.id === active ? '/api/render-stop' : '/api/render-start', { id: job.id });
-        await refreshRenders();
-      } catch (error) { message(error.message); }
-    };
-    const actions = row.insertCell();
-    const folder = document.createElement('button');
-    folder.className = 'secondary';
-    folder.textContent = 'Open folder';
-    folder.onclick = () => openOutput(job.id);
-    const remove = document.createElement('button');
-    remove.className = 'secondary';
-    remove.textContent = 'Remove';
-    remove.title = 'Remove the job from the queue and keep its files';
-    remove.disabled = job.id === active;
-    remove.onclick = () => queueAction('/api/render-remove', { id: job.id });
-    actions.append(button, ' ', folder, ' ', remove);
-  }
 }
 async function queueAction(endpoint, data = {}) {
   try { await post(endpoint, data); await refreshRenders(); }
   catch (error) { message(error.message); }
 }
 $('startQueue').onclick = () => queueAction('/api/queue-start');
+$('openGeneratorFromQueue').onclick = () => {
+  showScreen('generator');
+  document.querySelector('nav button[data-screen="generator"]').focus();
+};
 async function queue(overlayOnly) {
   try {
     const settings = { ...readRenderSettings(), overlayOnly };
