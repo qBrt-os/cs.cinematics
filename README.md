@@ -16,7 +16,8 @@ For demo analysis and clip planning only, run `npm.cmd install` and then `npm.cm
 
 | Screen | What to do |
 | --- | --- |
-| **Players** | Import a replay, pick a player, and select an event. The radar plays through the remaining listed events in that round. |
+| **Demo manager** | Open or remove loaded demos, load a replay from your CS2 installation, or import a `.dem` file. |
+| **Players** | Pick a player and select an event. The radar plays through the remaining listed events in that round. |
 | **Video generator** | Create POV clips, edit the timeline, select capture settings, or export a separate input overlay. |
 | **Render queue** | Start or pause jobs, inspect clip results, and check saved file sizes. Exports go to `renders/`. |
 | **Cinematic** | Position the camera in CS2, then edit keyframes, preview a path, and record shots from the browser. |

@@ -89,13 +89,25 @@
   .radar-transport { margin-bottom: 10px }
   .radar-transport label { flex: 1; min-width: min(100%, 140px) }
   #radarTime, #radarZoom { width: 100%; margin: 0; accent-color: var(--accent) }
-  .nav-card { display: grid; gap: 9px; min-width: 0; padding: 0; border: none; background: transparent }
-  #demoCards { grid-auto-rows: max-content; max-height: min(42vh, 380px); overflow-y: auto; padding: 4px }
   .library select { width: 100%; min-width: 0 }
-  .nav-card > button { min-width: 0; min-height: 35px; display: grid; gap: 5px; text-align: left; padding: 8px; }
-  .nav-card > button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-  .nav-card > button img { width: 100%; height: 80px; border-radius: 5px; object-fit: cover }
-  .nav-card > button[aria-current=true] { color: var(--accent); border-color: var(--accent) }
+  .library button[aria-current=page] { border-color: var(--accent) }
+  #demoCards { display: grid; grid-auto-rows: max-content; gap: 8px; max-height: min(42vh, 380px); overflow-y: auto; padding: 4px }
+  #demoCards button { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; text-align: left; padding: 8px }
+  #demoCards button[aria-current=true] { background: var(--selected); border-color: var(--accent) }
+  #demoCards strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .demo-preview { position: relative; display: grid; place-items: center; flex: 0 0 84px; width: 84px;
+    aspect-ratio: 16/9; overflow: hidden; border-radius: 5px; background: var(--inset); color: var(--muted); font-size: 11px; text-align: center }
+  #demoCards .demo-preview { width: 100%; height: 80px; aspect-ratio: auto }
+  .demo-preview img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0 }
+  .demo-preview img[data-ready] { opacity: 1 }
+  #demoStatus:empty { display: none }
+  .demo-list { margin: 0; padding: 0; list-style: none }
+  .demo-list > li { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; border-top: 1px solid var(--line); padding: 10px 0 }
+  .demo-list > li:last-child { padding-bottom: 0 }
+  .demo-description { display: flex; align-items: center; gap: 12px; flex: 1 1 230px; min-width: 0 }
+  .demo-description > div { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere }
+  .demo-row-actions { gap: 6px }
+  .demo-row-actions button { min-height: 34px; padding: 4px 10px }
   .scroll { max-height: max(420px, 60vh); overflow: auto }
   table { border-collapse: collapse; width: 100%; text-align: left }
   th, td { border-bottom: 1px solid var(--line); padding: 9px 8px }
@@ -210,9 +222,9 @@
     <aside class="library" aria-label="Demo library">
       <section class="stack">
         <h2>Demo library</h2>
-        <button id="openImport">Import demo</button>
-        <div id="demoCards" class="nav-card"></div>
-        <small id="libraryHint">Select a Steam replay or enter a file path.</small>
+        <button type="button" data-screen="demoManager" class="secondary">Demo manager</button>
+        <div id="demoCards" role="group" aria-label="Loaded demos" tabindex="-1" hidden></div>
+        <small id="emptyDemoCards">No demos loaded.</small>
       </section>
       <section><details>
         <summary>Projects</summary>
@@ -236,6 +248,30 @@
       </details></section>
     </aside>
 
+    <div class="screen" id="demoManager" hidden>
+      <section class="stack">
+        <div class="row actions"><h2>Demo importer</h2><button id="importDemo">Import from file</button></div>
+        <input id="demoFile" type="file" accept=".dem" hidden>
+        <details>
+          <summary>Use a file path</summary>
+          <form id="openDemoPath" class="row">
+            <label>CS2 demo path<input id="demoPath" placeholder="C:\path\to\match.dem" autocomplete="off" required></label>
+            <button class="secondary" type="submit">Load demo</button>
+          </form>
+        </details>
+        <small id="demoStatus" role="status"></small>
+      </section>
+      <section class="stack">
+        <div class="row actions"><h3>Loaded demos</h3><small id="loadedDemoCount"></small></div>
+        <ul id="loadedDemos" class="demo-list" aria-label="Loaded demos" tabindex="-1"></ul>
+        <small id="emptyLoadedDemos">Choose a local CS2 demo below or import a .dem file.</small>
+      </section>
+      <section class="stack">
+        <div class="row actions"><h3>Local CS2 demos</h3><button id="refreshDemos" class="secondary">Refresh</button></div>
+        <ul id="localDemos" class="demo-list" aria-label="Local CS2 demos" tabindex="-1"></ul>
+        <small id="emptyLocalDemos">No demos found in the CS2 installation.</small>
+      </section>
+    </div>
     <div class="screen" id="players">
       <section class="stack">
         <div id="roster" class="roster" role="group" aria-label="Demo players"></div>
@@ -468,15 +504,6 @@
     </div>
   </div>
 </main>
-<dialog id="importDialog" aria-labelledby="importTitle">
-  <h2 id="importTitle">Import demo</h2>
-  <div class="stack">
-    <label>Browse for a replay<input id="demoFile" type="file" accept=".dem"></label>
-    <label>Installed replays<select id="demoList"><option value="">Choose a replay</option></select></label>
-    <label>Or enter a .dem path<input id="demoPath" placeholder="C:\path\to\match.dem" autocomplete="off"></label>
-    <div class="row"><button id="analyze">Analyze demo</button><button class="secondary" data-close="importDialog">Cancel</button></div>
-  </div>
-</dialog>
 <dialog id="overlayDialog" aria-labelledby="overlayTitle">
   <h2 id="overlayTitle">Input overlay</h2>
   <div class="row">
@@ -591,16 +618,22 @@ let positionRequest = 0;
 let radarReplay;
 let radarAnimation;
 let radarEffects = [];
-let demoRequest = 0;
 const workspaces = new Map();
-const replayFiles = new Set();
+let loadedDemos = [];
+let localDemos = [];
+let demoBusy = false;
 const spanish = {
   'Players': 'Jugadores', 'Video generator': 'Generador de vídeo', 'Cinematic': 'Cinemática',
   'Render queue': 'Cola de renderizado', 'Settings': 'Ajustes', 'Capture tools': 'Herramientas de captura',
   'CS2 executable': 'Ejecutable de CS2', 'FFmpeg executable': 'Ejecutable de FFmpeg', 'HLAE executable': 'Ejecutable de HLAE',
   'Workspace appearance': 'Aspecto del espacio de trabajo', 'Theme': 'Tema', 'Background': 'Fondo',
   'UI scale': 'Escala de interfaz', 'Language': 'Idioma', 'Save settings': 'Guardar ajustes', 'Check tools': 'Comprobar herramientas',
-  'Demo library': 'Biblioteca de repeticiones', 'Import demo': 'Importar repetición', 'Projects': 'Proyectos',
+  'Demo library': 'Biblioteca de repeticiones', 'Demo manager': 'Gestor de repeticiones', 'Demo importer': 'Importador de repeticiones',
+  'No demos loaded.': 'No hay repeticiones cargadas.',
+  'Loaded demos': 'Repeticiones cargadas', 'Local CS2 demos': 'Repeticiones locales de CS2',
+  'Import from file': 'Importar desde un archivo', 'Use a file path': 'Usar una ruta de archivo',
+  'CS2 demo path': 'Ruta de la repetición de CS2', 'Load demo': 'Cargar repetición', 'Refresh': 'Actualizar',
+  'Projects': 'Proyectos',
   'Saved projects': 'Proyectos guardados', 'Load project': 'Cargar proyecto', 'Match events': 'Eventos de la partida',
   'Radar': 'Radar', 'Create clips': 'Crear clips', 'Clip settings': 'Ajustes de clips', 'Save project': 'Guardar proyecto',
   'Add to queue': 'Añadir a la cola', 'Render preset': 'Ajustes de renderizado', 'Input overlay': 'Superposición de teclas',
@@ -609,7 +642,7 @@ const spanish = {
   'Open editor': 'Abrir editor', 'Close session': 'Cerrar sesión', 'Session setup': 'Configuración de sesión',
   'Session status': 'Estado de sesión', 'Saved clip visuals': 'Ajustes visuales guardados', 'Camera and recording in CS2': 'Cámara y grabación en CS2',
   'Start queue': 'Iniciar cola', 'Pause after job': 'Pausar después del trabajo', 'Open output folder': 'Abrir carpeta de salida',
-  'Browse for a replay': 'Buscar una repetición', 'Analyze demo': 'Analizar repetición', 'Cancel': 'Cancelar',
+  'Cancel': 'Cancelar',
   'Skybox gallery': 'Galería de cielos', 'Use skybox': 'Usar cielo', 'Install pack': 'Instalar paquete',
   'Width': 'Ancho', 'Height': 'Alto', 'Frame rate': 'Fotogramas por segundo', 'Start tick': 'Tick inicial',
   'Game audio': 'Audio del juego', 'Native player HUD': 'HUD nativo del jugador', 'Death notices only': 'Solo avisos de bajas',
@@ -639,7 +672,6 @@ function showScreen(id) {
 }
 for (const button of document.querySelectorAll('[data-screen]')) button.onclick = () => showScreen(button.dataset.screen);
 for (const button of document.querySelectorAll('[data-close]')) button.onclick = () => $(button.dataset.close).close();
-$('openImport').onclick = () => $('importDialog').showModal();
 async function api(url, options) {
   const response = await fetch(url, options);
   const body = await response.json();
@@ -1355,120 +1387,234 @@ $('editGroup').onclick = async () => {
     if ($('groupDialog').open) renderPresetChoices('');
   } catch (error) { $('groupError').textContent = error.message; }
 };
-$('demoList').onchange = () => {
-  if ($('demoList').value) $('demoPath').value = $('demoList').value;
-  $('demoFile').value = '';
-};
-$('demoPath').oninput = () => { $('demoFile').value = ''; };
 $('eventType').onchange = renderPlayer;
 function renderLibrary() {
   const cards = $('demoCards');
+  const scrollTop = cards.scrollTop;
+  const loaded = new Set(loadedDemos.map(file => file.path));
   cards.replaceChildren();
-  for (const file of replayFiles) {
-    const button = document.createElement('button');
-    button.className = 'secondary';
-    button.title = file;
-    const demo = current?.demo === file ? current : workspaces.get(file)?.demo;
-    if (demo?.hasThumbnail) {
-      const image = document.createElement('img');
-      image.alt = '';
-      image.src = mapImage(demo.header.map_name, 'thumbnail');
-      button.append(image);
-    }
-    const title = document.createElement('span');
-    title.textContent = fileName(file);
-    button.append(title);
-    if (demo) {
-      const meta = document.createElement('small');
-      const duration = demo.durationTicks ? clockLabel(demo.durationTicks / 64) : '';
-      meta.textContent = [demo.header.map_name, duration, `${demo.rounds.length} rounds`, `${(demo.bytes / 1e6).toFixed(1)} MB`].filter(Boolean).join(' · ');
-      button.append(meta);
-    }
-    if (current?.demo === file) button.setAttribute('aria-current', 'true');
-    button.onclick = () => { $('demoPath').value = file; analyze(); };
-    cards.append(button);
+  cards.hidden = !loaded.size;
+  $('emptyDemoCards').hidden = Boolean(loaded.size);
+  for (const file of loadedDemos) {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'secondary';
+    card.title = file.path;
+    card.disabled = file.bytes === undefined;
+    card.setAttribute('aria-label', `Open ${file.name}`);
+    if (current?.demo === file.path) card.setAttribute('aria-current', 'true');
+    const title = document.createElement('strong');
+    title.textContent = file.name;
+    const meta = document.createElement('small');
+    meta.textContent = demoDetails(file);
+    card.append(demoPreview(file.map), title, meta);
+    card.onclick = () => selectLibraryDemo(file.path);
+    cards.append(card);
   }
-  const selected = cards.querySelector('[aria-current=true]');
-  if (selected) {
+  cards.scrollTop = scrollTop;
+  const selectedCard = cards.querySelector('[aria-current=true]');
+  if (selectedCard) {
     const list = cards.getBoundingClientRect();
-    const card = selected.getBoundingClientRect();
+    const card = selectedCard.getBoundingClientRect();
     cards.scrollTop += Math.min(0, card.top - list.top - 4) + Math.max(0, card.bottom - list.bottom + 4);
   }
-  $('libraryHint').hidden = replayFiles.size > 0;
-}
-async function analyze() {
-  const request = ++demoRequest;
-  try {
-    message('Analyzing demo…');
-    if (current) workspaces.set(current.demo, { demo: current, sequences, settings: readRenderSettings(), player: playerId });
-    const file = $('demoPath').value.trim();
-    const saved = workspaces.get(file);
-    const demo = saved?.demo || await api('/api/analyze?path=' + encodeURIComponent(file));
-    if (request !== demoRequest) return false;
-    current = demo;
-    sequences = saved?.sequences || [];
-    selectedClips.clear();
-    if (saved) applyRenderSettings(saved.settings);
-    else $('overlay').checked = false;
-    replayFiles.add(current.demo);
-    renderLibrary();
-    playerId = saved?.player || demo.players.find(player => /^\d{17}$/.test(player.steamid))?.steamid || '';
-    $('cinematicPov').replaceChildren();
-    for (const player of demo.players) {
-      if (/^\d{17}$/.test(player.steamid)) option($('cinematicPov'), player.steamid, player.name);
+  $('loadedDemoCount').textContent = loaded.size ? String(loaded.size) : '';
+  for (const [list, empty, files, inLibrary] of [
+    ['loadedDemos', 'emptyLoadedDemos', loadedDemos, true],
+    ['localDemos', 'emptyLocalDemos', localDemos, false],
+  ]) {
+    $(list).replaceChildren();
+    $(empty).hidden = files.length > 0;
+    for (const file of files) {
+      const row = document.createElement('li');
+      const description = document.createElement('div');
+      description.className = 'demo-description';
+      const summary = document.createElement('div');
+      const title = document.createElement('strong');
+      title.title = file.path;
+      title.textContent = file.name;
+      const meta = document.createElement('small');
+      const selected = current?.demo === file.path;
+      const details = demoDetails(file, true);
+      meta.textContent = selected ? `Active · ${details}` : details;
+      summary.append(title, meta);
+      description.append(demoPreview(file.map), summary);
+      const actions = document.createElement('div');
+      actions.className = 'row demo-row-actions';
+      const open = document.createElement('button');
+      open.className = 'secondary';
+      open.textContent = inLibrary ? 'Open' : loaded.has(file.path) ? 'In library' : 'Load';
+      open.setAttribute('aria-label', `${open.textContent} ${file.name}`);
+      open.disabled = file.bytes === undefined || (!inLibrary && loaded.has(file.path));
+      open.onclick = () => selectLibraryDemo(file.path, inLibrary);
+      actions.append(open);
+      if (inLibrary) {
+        const remove = document.createElement('button');
+        remove.className = 'secondary';
+        remove.textContent = 'Remove';
+        remove.setAttribute('aria-label', `Remove ${file.name} from library`);
+        remove.onclick = () => removeLibraryDemo(file);
+        actions.append(remove);
+      }
+      row.append(description, actions);
+      $(list).append(row);
     }
-    $('cinematicPov').value = playerId;
-    renderCinematicMoments();
-    $('cinematicKillfeed').replaceChildren(killfeedPicker());
-    $('cinematicKillfeed').hidden = false;
-    $('cinematicTick').value = '0';
-    $('cinematicTick').max = demo.durationTicks ?? 2147483647;
-    radar = undefined;
-    if (demo.overview) {
-      radar = new Image();
-      radar.onload = () => { if (current === demo) drawPositions(); };
-      radar.src = mapImage(demo.header.map_name, 'radar');
-    }
-    $('importDialog').close();
-    renderPlayer(); renderSequences(); message('Demo ready.');
-    return true;
-  } catch (error) {
-    if (request !== demoRequest) return false;
-    $('importDialog').close();
-    message(error.message);
-    return false;
   }
 }
-$('analyze').onclick = async () => {
-  const file = $('demoFile').files[0];
-  if (!file) return analyze();
-  $('analyze').disabled = true;
+
+const demoFileSize = bytes => `${(bytes / 1e6).toFixed(1)} MB`;
+function demoDetails(file, showDate = false) {
+  if (file.bytes === undefined) return 'File unavailable';
+  const demo = current?.demo === file.path ? current : workspaces.get(file.path)?.demo;
+  return [file.map, demo?.durationTicks ? clockLabel(demo.durationTicks / 64) : '',
+    demo && `${demo.rounds.length} rounds`, demoFileSize(file.bytes),
+    showDate && new Date(file.modifiedAt).toLocaleDateString()].filter(Boolean).join(' · ');
+}
+function demoPreview(map) {
+  const preview = document.createElement('span');
+  preview.className = 'demo-preview';
+  preview.setAttribute('aria-hidden', 'true');
+  preview.textContent = map || 'No map preview';
+  if (map) {
+    const image = new Image();
+    image.alt = '';
+    image.loading = 'lazy';
+    image.onload = () => {
+      if (image.naturalWidth === image.naturalHeight) image.style.objectFit = 'contain';
+      image.setAttribute('data-ready', '');
+    };
+    image.onerror = () => image.remove();
+    image.src = mapImage(map, 'preview');
+    preview.append(image);
+  }
+  return preview;
+}
+function demoStatus(text) {
+  $('demoStatus').textContent = text;
+  if ($('demoManager').hidden && text) message(text);
+}
+async function changeDemo(status, task) {
+  if (demoBusy) return;
+  demoBusy = true;
+  const controls = [...document.querySelectorAll('#demoManager button:not(:disabled), #demoCards button:not(:disabled), #load:not(:disabled)')];
+  const focus = document.activeElement;
+  const list = focus.closest('.demo-list, #demoCards');
+  for (const control of controls) control.disabled = true;
+  demoStatus(status);
   try {
-    message('Importing replay…');
-    const result = await api('/api/import-demo?' + new URLSearchParams({ name: file.name }),
-      { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file });
-    $('demoFile').value = '';
-    $('demoPath').value = result.path;
-    option($('demoList'), result.path, file.name);
-    await analyze();
+    demoStatus(await task() || '');
   } catch (error) {
-    $('importDialog').close();
-    message(error.message);
-  } finally { $('analyze').disabled = false; }
+    demoStatus(error.message);
+  } finally {
+    demoBusy = false;
+    for (const control of controls) control.disabled = false;
+    renderLibrary();
+    if (controls.includes(focus) && document.activeElement === document.body) {
+      const replacement = list && [...list.querySelectorAll('button:enabled')]
+        .find(button => button.getAttribute('aria-label') === focus.getAttribute('aria-label'));
+      const target = replacement || list || focus;
+      target.focus({ preventScroll: true });
+    }
+  }
+}
+
+function setActiveDemo(demo) {
+  if (current) workspaces.set(current.demo, { demo: current, sequences, settings: readRenderSettings(), player: playerId });
+  const saved = demo && workspaces.get(demo.demo);
+  current = demo;
+  sequences = saved?.sequences || [];
+  selectedClips.clear();
+  if (saved) applyRenderSettings(saved.settings);
+  else $('overlay').checked = false;
+  playerId = saved?.player || demo?.players.find(player => /^\d{17}$/.test(player.steamid))?.steamid || '';
+  $('cinematicPov').replaceChildren();
+  for (const player of demo?.players || []) {
+    if (/^\d{17}$/.test(player.steamid)) option($('cinematicPov'), player.steamid, player.name);
+  }
+  $('cinematicPov').value = playerId;
+  renderCinematicMoments();
+  $('cinematicKillfeed').replaceChildren(...(demo ? [killfeedPicker()] : []));
+  $('cinematicTick').value = '0';
+  $('cinematicTick').max = demo?.durationTicks ?? 2147483647;
+  radar = undefined;
+  if (demo?.overview) {
+    radar = new Image();
+    radar.onload = () => { if (current === demo) drawPositions(); };
+    radar.src = mapImage(demo.header.map_name, 'radar');
+  }
+  renderPlayer();
+  renderSequences();
+}
+function acceptDemo({ entry, demo }) {
+  const index = loadedDemos.findIndex(file => file.path === entry.path);
+  if (index === -1) loadedDemos.unshift(entry);
+  else loadedDemos[index] = entry;
+  setActiveDemo(demo);
+}
+async function openLibraryDemo(file) {
+  if (current?.demo === file) return;
+  const saved = workspaces.get(file);
+  if (saved && loadedDemos.some(entry => entry.path === file && entry.bytes !== undefined)) setActiveDemo(saved.demo);
+  else acceptDemo(await post('/api/demos', { path: file }));
+}
+function selectLibraryDemo(file, showPlayers = false) {
+  return changeDemo('Loading demo…', async () => {
+    await openLibraryDemo(file);
+    if (showPlayers) {
+      showScreen('players');
+      document.querySelector('nav button[data-screen="players"]').focus();
+    }
+    return 'Demo ready.';
+  });
+}
+function removeLibraryDemo(file) {
+  const clips = current?.demo === file.path ? sequences : workspaces.get(file.path)?.sequences;
+  if (clips?.length && !confirm('Remove this demo and close its clip workspace? Save any clips you want to keep as a project first.')) return;
+  return changeDemo('Removing demo…', async () => {
+    await post('/api/demos/remove', { path: file.path });
+    loadedDemos = loadedDemos.filter(entry => entry.path !== file.path);
+    if (current?.demo === file.path) setActiveDemo(null);
+    workspaces.delete(file.path);
+    return 'Demo removed from the library.';
+  });
+}
+async function refreshDemoLibrary() {
+  const { loaded, local, nativeHud: capability } = await api('/api/demos');
+  loadedDemos = loaded;
+  localDemos = local;
+  if (capability) nativeHud = capability;
+  if (current && !loaded.some(file => file.path === current.demo)) setActiveDemo(null);
+  refreshCinematic();
+}
+$('refreshDemos').onclick = () => changeDemo('Refreshing demos…', refreshDemoLibrary);
+$('importDemo').onclick = () => $('demoFile').click();
+$('demoFile').onchange = event => {
+  const file = event.target.files[0];
+  event.target.value = '';
+  if (!file) return;
+  changeDemo('Importing and analyzing demo…', async () => {
+    acceptDemo(await api('/api/import-demo?' + new URLSearchParams({ name: file.name }),
+      { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file }));
+    return 'Demo imported.';
+  });
+};
+$('openDemoPath').onsubmit = event => {
+  event.preventDefault();
+  const file = $('demoPath').value.trim();
+  if (file) selectLibraryDemo(file);
 };
 $('load').onclick = async () => {
-  try {
-    if (!$('projectList').value) throw new Error('Choose a project');
+  if (!$('projectList').value) return message('Choose a project');
+  changeDemo('Loading project…', async () => {
     const project = await api('/api/project?name=' + encodeURIComponent($('projectList').value));
-    $('demoPath').value = project.demo;
-    if (await analyze()) {
-      sequences = project.sequences;
-      applyRenderSettings(project.settings);
-      renderSequences();
-      showScreen('generator');
-      message('Project loaded.');
-    }
-  } catch (error) { message(error.message); }
+    await openLibraryDemo(project.demo);
+    sequences = project.sequences;
+    selectedClips.clear();
+    applyRenderSettings(project.settings);
+    renderSequences();
+    showScreen('generator');
+    return 'Project loaded.';
+  });
 };
 function checks(container, entries, selected = []) {
   container.replaceChildren();
@@ -1623,13 +1769,7 @@ $('save').onclick = async () => {
     await loadProjects();
   } catch (error) { message(error.message); }
 };
-api('/api/demos').then(({ demos, nativeHud: capability }) => {
-  if (capability) nativeHud = capability;
-  refreshCinematic();
-  demos.forEach(file => { option($('demoList'), file, fileName(file)); replayFiles.add(file); });
-  renderLibrary();
-})
-  .catch(error => message(error.message));
+changeDemo('', refreshDemoLibrary);
 async function loadProjects() {
   const { projects } = await api('/api/projects');
   $('projectList').replaceChildren(); option($('projectList'), '', 'Choose a project');

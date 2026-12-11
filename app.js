@@ -8,6 +8,7 @@ const { WebSocket, WebSocketServer } = require('ws');
 const { renderClips, renderOverlay, configureGraphicsSession, cinematicSession, cinematicScene, finalizeCinematicTake, concatenateClips,
   depthOfFieldPresets, nativeHudStatus, videoCodecs } = require('./src/render');
 const { analyzeDemo, demoDuration, planClips, positionsAt, radarReplay } = require('./src/demo');
+const { createDemoLibrary } = require('./src/demo-library');
 const { createMapReader } = require('./src/maps');
 const { ffmpegOptions, cs2LaunchOptions, validAppearance, appearanceKeys } = require('./src/capture-options');
 const { listSkyboxes, skyboxPreview, installSkybox } = require('./src/skyboxes');
@@ -21,6 +22,7 @@ const replayDir = path.join(gameDir, 'replays');
 const readMap = createMapReader(gameDir);
 const projectDir = path.join(__dirname, 'projects');
 const importDir = path.join(projectDir, 'replays');
+const demoLibrary = createDemoLibrary(path.join(projectDir, 'demo-library.data'), importDir, [replayDir, gameDir]);
 const presetsFile = path.join(projectDir, 'clip-presets.data');
 const graphicsFile = path.join(projectDir, 'graphics-configs.data');
 const renderDir = path.join(__dirname, 'renders');
@@ -139,6 +141,13 @@ function validDemo(file) {
     if (!magic.equals(Buffer.from('PBDEMS2\0'))) throw new Error('Not a CS2 demo');
   } finally { fs.closeSync(fd); }
   return full;
+}
+
+function openLibraryDemo(file) {
+  const demo = analyzeDemo(validDemo(file));
+  const assets = readMap(demo.header.map_name);
+  const entry = demoLibrary.add(demo.demo);
+  return { entry, demo: { ...demo, overview: assets.overview } };
 }
 
 function validProject(project) {
@@ -401,19 +410,17 @@ async function request(req, res) {
       return res.end(script);
     }
     if (req.method === 'GET' && url.pathname === '/api/demos') {
-      const demos = fs.existsSync(replayDir) ? fs.readdirSync(replayDir)
-        .filter(name => name.toLowerCase().endsWith('.dem'))
-        .map(name => path.join(replayDir, name)) : [];
-      if (fs.existsSync(importDir)) {
-        for (const folder of fs.readdirSync(importDir, { withFileTypes: true })) {
-          if (!folder.isDirectory() || !jobId.test(folder.name)) continue;
-          const dir = path.join(importDir, folder.name);
-          for (const file of fs.readdirSync(dir, { withFileTypes: true })) {
-            if (file.isFile() && file.name.toLowerCase().endsWith('.dem')) demos.push(path.join(dir, file.name));
-          }
-        }
-      }
-      return json(res, 200, { replayDir, demos, nativeHud: nativeHudStatus() });
+      return json(res, 200, { ...demoLibrary.list(), nativeHud: nativeHudStatus() });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/demos') {
+      const { path: file } = await bodyJson(req, 16_384);
+      return json(res, 200, openLibraryDemo(file));
+    }
+    if (req.method === 'POST' && url.pathname === '/api/demos/remove') {
+      const { path: file } = await bodyJson(req, 16_384);
+      if (typeof file !== 'string' || !file) throw new Error('Choose a loaded demo.');
+      demoLibrary.remove(file);
+      return json(res, 200, {});
     }
     if (req.method === 'POST' && url.pathname === '/api/import-demo') {
       const name = url.searchParams.get('name') || '';
@@ -428,22 +435,18 @@ async function request(req, res) {
       try {
         await pipeline(req, fs.createWriteStream(temporary, { flags: 'wx' }));
         await fs.promises.rename(temporary, target);
-        return json(res, 201, { path: validDemo(target) });
+        return json(res, 201, openLibraryDemo(target));
       } catch (error) {
         for (const file of [temporary, target]) await fs.promises.unlink(file).catch(() => {});
         await fs.promises.rmdir(dir).catch(() => {});
         throw error;
       }
     }
-    if (req.method === 'GET' && url.pathname === '/api/analyze') {
-      const demo = analyzeDemo(validDemo(url.searchParams.get('path') || ''));
-      const assets = readMap(demo.header.map_name);
-      return json(res, 200, { ...demo, overview: assets.overview, hasThumbnail: Boolean(assets.thumbnail) });
-    }
     if (req.method === 'GET' && url.pathname === '/api/map-image') {
       const type = url.searchParams.get('type');
       const assets = readMap(url.searchParams.get('map'));
-      const image = type === 'radar' ? assets.radar : type === 'thumbnail' ? assets.thumbnail : undefined;
+      const image = type === 'preview' ? assets.thumbnail || assets.radar :
+        type === 'radar' ? assets.radar : type === 'thumbnail' ? assets.thumbnail : undefined;
       if (!image) return json(res, 404, { error: 'Map image unavailable' });
       res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': image.length, 'Cache-Control': 'private, max-age=3600' });
       return res.end(image);
