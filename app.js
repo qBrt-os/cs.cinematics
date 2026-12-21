@@ -26,6 +26,7 @@ const demoLibrary = createDemoLibrary(path.join(projectDir, 'demo-library.data')
 const presetsFile = path.join(projectDir, 'clip-presets.data');
 const graphicsFile = path.join(projectDir, 'graphics-configs.data');
 const renderDir = path.join(__dirname, 'renders');
+const deletingJobs = new Set();
 const jobId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 let activeRender;
 let queuePaused = false;
@@ -250,7 +251,7 @@ function queueRender(input) {
 
 function getRenderJobs() {
   if (!fs.existsSync(renderDir)) return [];
-  return fs.readdirSync(renderDir).filter(id => jobId.test(id)).flatMap(id => {
+  return fs.readdirSync(renderDir).filter(id => jobId.test(id) && !deletingJobs.has(id)).flatMap(id => {
     const file = path.join(renderDir, id, 'job.json');
     if (!fs.existsSync(file)) return [];
     const job = readJson(file);
@@ -265,10 +266,35 @@ function writeRenderJob(job) {
   fs.renameSync(temp, path.join(dir, 'job.json'));
 }
 
-async function removeRenderIntermediates(folder, intermediates) {
+async function deleteRenderFiles(job) {
+  const folder = path.join(renderDir, job.id);
+  if (path.relative(folder, fs.realpathSync(folder))) throw new Error('The render folder redirects to another location.');
+  if (job.demo && fs.existsSync(job.demo)) {
+    const relative = path.relative(folder, fs.realpathSync(job.demo));
+    if (!path.isAbsolute(relative) && !relative.startsWith('..' + path.sep)) {
+      throw new Error('Move the source demo out of the render folder before deleting this job.');
+    }
+  }
+  deletingJobs.add(job.id);
+  try {
+    // Delete metadata last so a locked file leaves the job available for retry.
+    const files = fs.readdirSync(folder).filter(name => name !== 'job.json').map(name => path.join(folder, name));
+    await removeRenderFiles(folder, files);
+    fs.unlinkSync(path.join(folder, 'job.json'));
+    try { fs.rmdirSync(folder); }
+    catch (error) {
+      writeRenderJob(job);
+      throw error;
+    }
+  } finally {
+    deletingJobs.delete(job.id);
+  }
+}
+
+async function removeRenderFiles(folder, files) {
   const root = await fs.promises.realpath(folder);
   if (path.relative(path.resolve(folder), root)) throw new Error('The render folder redirects to another location.');
-  for (const file of intermediates) {
+  for (const file of files) {
     let target;
     try { target = await fs.promises.realpath(file); }
     catch (error) {
@@ -277,7 +303,7 @@ async function removeRenderIntermediates(folder, intermediates) {
     }
     const relative = path.relative(root, target);
     if (!relative || relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) {
-      throw new Error('An intermediate path points outside the render folder.');
+      throw new Error('A file points outside the render folder.');
     }
     await fs.promises.rm(file, { recursive: true, force: true, maxRetries: 2 });
   }
@@ -344,7 +370,7 @@ async function runRender(job, signal) {
     let cleanupMessage = '';
     if (!job.settings.keepIntermediate && intermediateFiles.length) {
       update('Running', 'Removing intermediate files');
-      try { await removeRenderIntermediates(dir, intermediateFiles); }
+      try { await removeRenderFiles(dir, intermediateFiles); }
       catch (error) { cleanupMessage = `Some intermediate files were kept. ${error.message}`; }
     }
     update('Completed', cleanupMessage);
@@ -374,7 +400,8 @@ function startJobs(jobs, batch = false) {
     try {
       for (const job of jobs) {
         if (controller.signal.aborted) break;
-        if (readJson(path.join(renderDir, job.id, 'job.json')).removed) continue;
+        const file = path.join(renderDir, job.id, 'job.json');
+        if (deletingJobs.has(job.id) || !fs.existsSync(file) || readJson(file).removed) continue;
         activeRender.id = job.id;
         job.outputs = [];
         await runRender(job, controller.signal);
@@ -542,7 +569,7 @@ async function request(req, res) {
         Object.assign(session, { status: 'Failed', message: error.message });
         if (fs.existsSync(sessionVideo)) session.message += ` Session files: ${folder}`;
       }).finally(() => {
-        if (session.status === 'Saved' || !fs.existsSync(sessionVideo)) return removeRenderIntermediates(renderDir, [folder]).catch(console.error);
+        if (session.status === 'Saved' || !fs.existsSync(sessionVideo)) return removeRenderFiles(renderDir, [folder]).catch(console.error);
       });
       return json(res, 202, { name });
     }
@@ -653,11 +680,13 @@ async function request(req, res) {
       return json(res, 200, {});
     }
     if (req.method === 'POST' && url.pathname === '/api/render-remove') {
-      const { id } = await bodyJson(req);
+      const { id, deleteFiles = false } = await bodyJson(req);
+      if (typeof deleteFiles !== 'boolean') throw new Error('Invalid file removal option.');
       if (id === activeRender?.id) throw new Error('Stop the job before removing it.');
       const job = getRenderJobs().find(job => job.id === id);
       if (!job) throw new Error('Capture job not found.');
-      writeRenderJob({ ...job, removed: true });
+      if (deleteFiles) await deleteRenderFiles(job);
+      else writeRenderJob({ ...job, removed: true });
       return json(res, 200, {});
     }
     if (req.method === 'POST' && url.pathname === '/api/render-stop') {

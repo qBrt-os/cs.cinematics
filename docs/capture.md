@@ -10,7 +10,9 @@ In **Video generator → Create clips**, choose players, rounds, event types, ti
 
 ## Rendering and the queue
 
-Close any existing CS2 session before starting a capture. Add your clips to the queue and choose **Start** for one job or **Start queue** for the batch. **Pause after job** lets the current job finish. **Remove** hides a job and keeps its files. Use **Clip results** to find individual outputs.
+Close any existing CS2 session before starting a capture. Add your clips to the queue and choose **Start** for one job or **Start queue** for the batch. **Pause after job** lets the current job finish. Use **Clip results** to find individual outputs.
+
+**Remove** keeps the files on disk by default. Check **Delete local files** to permanently delete the entire job folder, including exports, previous attempts and intermediate files.
 
 The queue shows the measured size of saved exports and the available space on the render drive.
 

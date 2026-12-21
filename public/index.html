@@ -182,6 +182,9 @@
   .render-job button.secondary:hover:enabled { border-color: var(--muted) }
   .render-job .render-quiet { background: transparent; border-color: transparent; color: var(--body) }
   .render-job .render-quiet:hover:enabled { background: var(--raised); border-color: transparent; color: var(--ink) }
+  #removeRenderDialog { width: min(460px, calc(100% - 24px)); overflow-wrap: anywhere }
+  #removeRenderDialog .check { margin-block: 16px 6px; gap: 8px }
+  #removeRenderDialog:has(:checked) #confirmRemoveRender { background: #ff9289 }
   .render-files button { text-align: left; overflow-wrap: anywhere; font-size: 12px }
   .render-job details { padding-top: 10px; border-top: 1px solid var(--line) }
   .render-job details > summary { width: fit-content }
@@ -686,6 +689,16 @@
     </details>
   </li>
 </template>
+<dialog id="removeRenderDialog" aria-labelledby="removeRenderTitle">
+  <h2 id="removeRenderTitle">Remove from render queue?</h2>
+  <p id="removeRenderName"></p>
+  <label class="check"><input id="deleteRenderFiles" type="checkbox" aria-describedby="removeRenderHint"> Delete local files</label>
+  <small id="removeRenderHint" role="status"></small>
+  <div class="row">
+    <button class="secondary" data-close="removeRenderDialog" autofocus>Cancel</button>
+    <button id="confirmRemoveRender">Remove</button>
+  </div>
+</dialog>
 <dialog id="overlayDialog" aria-labelledby="overlayTitle">
   <div class="row actions">
     <h2 id="overlayTitle">Input overlay</h2>
@@ -2998,8 +3011,26 @@ function renderJob(job, active, sessionBusy) {
     () => queueAction(isActive ? '/api/render-stop' : '/api/render-start', { id: job.id }), finished);
   start.disabled = sessionBusy || Boolean(active && !isActive);
   const folder = renderJobButton('Open folder', 'folder', () => openOutput(job.id), !finished);
-  const remove = renderJobButton('Remove', 'remove', () => queueAction('/api/render-remove', { id: job.id }), true);
-  remove.title = 'Remove the job from the queue and keep its files';
+  const remove = renderJobButton('Remove', 'remove', () => {
+    const dialog = $('removeRenderDialog');
+    const checkbox = $('deleteRenderFiles');
+    const confirmButton = $('confirmRemoveRender');
+    $('removeRenderName').textContent = title;
+    checkbox.checked = false;
+    checkbox.onchange = () => {
+      confirmButton.textContent = checkbox.checked ? 'Remove and delete files' : 'Remove';
+      $('removeRenderHint').textContent = checkbox.checked
+        ? 'This permanently deletes the entire job folder, including exports and intermediate files.'
+        : 'Files will stay on disk.';
+    };
+    checkbox.onchange();
+    confirmButton.onclick = () => {
+      dialog.close();
+      queueAction('/api/render-remove', { id: job.id, deleteFiles: checkbox.checked });
+    };
+    dialog.showModal();
+  }, true);
+  remove.setAttribute('aria-haspopup', 'dialog');
   remove.disabled = isActive;
   field('actions').append(...(finished ? [folder, start, remove] : [start, folder, remove]));
   return card;
