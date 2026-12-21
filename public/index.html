@@ -11,10 +11,13 @@
     --line: #2a2a2a; --border: #3a3a3a; --ink: #fff; --body: #ccc; --muted: #a0a0a0;
     --accent: #faff69; --accent-active: #e6eb52; --accent-disabled: #3a3a1f; --selected: #30301e;
     --gutter: clamp(12px, 2.5vw, 32px);
+    --ui-scale: 1;
+    --view-height: calc(100dvh / var(--ui-scale));
+    zoom: var(--ui-scale);
     height: 100%; background: var(--canvas); color: var(--ink); scrollbar-gutter: stable;
   }
   * { box-sizing: border-box }
-  body { margin: 0; min-height: 100%; display: flex; flex-direction: column }
+  body { margin: 0; min-height: 100%; display: flex; flex-direction: column; container: app / inline-size }
   :root[data-theme="light"] {
     color-scheme: light;
     --canvas: #ebe9e2; --inset: #faf9f4; --panel: #f5f3ed; --raised: #e7e5dd;
@@ -41,14 +44,36 @@
   small, .muted { color: var(--muted) }
   nav { display: flex; gap: 4px; flex-wrap: wrap }
   nav button { background: transparent; border-color: transparent; color: var(--muted) }
-  nav button[aria-current=page] { background: var(--panel); color: var(--ink); border-color: var(--border) }
+  nav button[aria-current=page] { background: var(--selected); color: var(--ink); border-color: var(--border) }
   main { flex: 1; padding-block: 24px 40px }
   .workspace { display: grid; grid-template-columns: clamp(220px, 21%, 264px) minmax(0, 1fr); gap: 16px; align-items: start }
   .library, .screen { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0 }
-  .library { position: sticky; top: 16px }
+  .library { position: sticky; top: 16px; max-height: calc(var(--view-height) - 32px); overflow: auto }
+  .stack > h2, .stack > h3 { margin: 0 }
+  .stack, .row > *, .field-grid > *, .render-columns > * { min-width: 0 }
+  .stack { grid-template-columns: minmax(0, 1fr) }
   [hidden] { display: none !important }
   section, .card, dialog, .render-job { min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px }
-  dialog { color: inherit; width: min(700px, calc(100% - 32px)); max-height: 85vh; overflow: auto }
+  dialog { color: inherit; width: min(790px, calc(100% - 24px)); max-height: calc(var(--view-height) - 32px); overflow: auto; overscroll-behavior: contain; scroll-padding-bottom: 90px }
+  html:has(dialog[open]) { overflow: hidden }
+  dialog [role=status]:empty, #workspaceSettingsStatus:empty { display: none }
+  dialog > .row:last-child, #skyboxDialog .stack > .row:last-child { position: sticky; bottom: -16px; z-index: 3; justify-content: flex-end; margin: 14px -16px -16px; padding: 12px 16px; background: var(--panel); border-top: 1px solid var(--border) }
+  #createHint { margin-right: auto; align-self: center }
+  #clipDialog, #groupDialog { margin-top: max(16px, (var(--view-height) - 760px) / 2); scrollbar-gutter: stable }
+  #groupDialog > .actions > label { margin-right: auto }
+  #groupDialog > .row:first-of-type label, #openDemoPath label, #graphicsNameField { flex: 1 1 150px }
+  #clipDetail > .row { display: grid; grid-template-columns: 2fr 1fr 1fr 1.4fr }
+  #clipDetail input[type=number] { width: 100% }
+  #clipDetail > p, #groupDialog > .muted { font-size: 13px; margin-block: 10px; color: var(--muted) }
+  #createDialog .field-grid { grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr)); margin-top: 12px }
+  #createDialog fieldset { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: start; gap: 10px; background: var(--inset) }
+  #createDialog .filter-tools { margin: 0 }
+  #createDialog .checks label { background: var(--raised); min-height: 28px; overflow-wrap: anywhere }
+  #createDialog .checks label:has(:checked) { background: var(--selected); color: var(--ink) }
+  #createRounds { display: grid; grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)) }
+  #createRounds label { justify-content: center; padding-inline: 2px }
+  .checks input, .check input { margin: 0; flex: none; width: 15px; height: 15px }
+  input::placeholder { color: var(--muted); opacity: 1 }
   dialog::backdrop { background: #000c }
   dialog > .row + .row, dialog fieldset { margin-top: 14px }
   fieldset { border: 1px solid var(--line); border-radius: 7px; min-width: 0; padding: 9px; margin-inline: 0 }
@@ -68,7 +93,15 @@
   input:disabled { opacity: .55 }
   input:focus-visible, select:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
   input[type=number] { width: 105px }
-  button { border: 1px solid transparent; background: var(--accent); color: var(--canvas); padding: 6px 14px; font-weight: 600; cursor: pointer }
+  button { border: 1px solid transparent; background: var(--accent); color: #101010; padding: 6px 14px; font-weight: 600; cursor: pointer }
+  button.secondary:enabled:hover, nav button:enabled:hover { border-color: var(--muted); color: var(--ink) }
+  button:enabled:hover:not(.secondary, .overlay-key, nav button) { background: var(--accent-active) }
+  label:has(input[type=checkbox]), label:has(input[type=radio]) { cursor: pointer }
+  :root[data-theme=light] :is(.roster button, .setting-nav button, .cine-controls button, .cine-ruler button)[aria-pressed=true],
+  :root[data-theme=light] :is(.round-heading th, .card strong) { color: #505600 }
+  :root[data-theme=light] .ct { color: #195389 }
+  :root[data-theme=light] .t { color: #884100 }
+  :root[data-theme=light] :focus-visible { outline-color: #606700 }
   button:active { background: var(--accent-active) }
   button.secondary { background: var(--raised); color: var(--ink); border-color: var(--border) }
   button:disabled { cursor: default }
@@ -86,15 +119,33 @@
   .group-name { color: var(--muted); white-space: nowrap; font: 11px ui-monospace, monospace }
   .lanes { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 10px; align-items: center }
   .chart { width: min(100%, 68vh); height: auto; background: var(--inset); border-radius: 8px; aspect-ratio: 1; display: block; margin: 10px auto }
-  .radar-transport { margin-bottom: 10px }
-  .radar-transport label { flex: 1; min-width: min(100%, 140px) }
-  #radarTime, #radarZoom { width: 100%; margin: 0; accent-color: var(--accent) }
+  #players .split { align-items: stretch }
+  #players .split > section:first-child { display: flex; flex-direction: column; gap: 10px }
+  #players .scroll { flex: 1 1 0; min-height: 260px; max-height: none }
+  #players .scroll:has(+ .empty:not([hidden])) { flex: none; min-height: 0 }
+  #players .actions label { display: flex; align-items: center }
+  #players .actions :is(button,select) { min-height: 34px; padding-block: 4px }
+  #positions { width: min(100%, max(260px, var(--view-height) - 435px)) }
+  .radar-transport { display: grid; grid-template-columns: auto minmax(0, 2fr) minmax(0, 1fr); align-items: center; margin-block: 8px }
+  .radar-transport label { gap: 0 }
+  #radarTime, #radarZoom { width: 100%; min-height: 26px; padding: 0; margin: 0; accent-color: var(--accent) }
+  #playRadar { min-width: 108px; padding-inline: 8px }
+  #positionLabel { display: block; min-height: 1.5em; font-variant-numeric: tabular-nums }
+  #roster:empty { display: none }
+  #playerMeta { font-variant-numeric: tabular-nums }
+  #playerMeta strong { margin-right: 4px }
+  #playerName, .roster button, .event-row td:nth-child(2) { overflow-wrap: anywhere }
+  .event-row td:last-child { text-align: right; white-space: nowrap }
+  .event-row:hover, .clip-row:hover { background: var(--raised) }
   .library select { width: 100%; min-width: 0 }
   .library button[aria-current=page] { border-color: var(--accent) }
   #demoCards { display: grid; grid-auto-rows: max-content; gap: 8px; max-height: min(42vh, 380px); overflow-y: auto; padding: 4px }
   #demoCards button { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; text-align: left; padding: 8px }
   #demoCards button[aria-current=true] { background: var(--selected); border-color: var(--accent) }
   #demoCards strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  #demoCards small { font-weight: 400 }
+  .demo-description strong { font-size: 15px }
+  .demo-description .demo-filename { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px }
   .demo-preview { position: relative; display: grid; place-items: center; flex: 0 0 84px; width: 84px;
     aspect-ratio: 16/9; overflow: hidden; border-radius: 5px; background: var(--inset); color: var(--muted); font-size: 11px; text-align: center }
   #demoCards .demo-preview { width: 100%; height: 80px; aspect-ratio: auto }
@@ -143,19 +194,40 @@
   th, td { border-bottom: 1px solid var(--line); padding: 9px 8px }
   th { color: var(--muted); font-size: 12px; font-weight: 600 }
   td input { width: 100%; min-width: 70px }
-  .name { min-width: 180px }
+  .name { width: 38%; min-width: 155px }
+  #generator .scroll thead { position: sticky; top: 0; background: var(--panel); z-index: 1 }
+  #generator .scroll:has(#sequences:empty), #timeline:empty { display: none }
+  .clip-row td { padding: 6px 4px }
+  .clip-row :is(button,input:not([type=checkbox]),select) { min-height: 34px; padding: 5px 8px; font-size: 13px }
+  .clip-row input[type=checkbox] { min-width: 0; width: 16px; height: 16px; margin-inline: 8px }
+  .clip-row input[type=number] { width: 96px }
+  .clip-row select { max-width: 145px }
+  .clip-row td:last-child { white-space: nowrap; text-align: right }
+  #generator .scroll { container-type: inline-size }
+  @container (max-width: 720px) {
+    #generator table, #sequences { display: block }
+    #generator .scroll thead { display: none }
+    .clip-row { display: grid; grid-template-columns: auto 1fr 1fr; gap: 8px; padding: 12px 4px; align-items: center; border-bottom: 1px solid var(--border) }
+    .clip-row td { padding: 0; border: 0; min-width: 0 }
+    .clip-row td:nth-child(2), .clip-row td:nth-child(5) { grid-column: 2 / -1 }
+    .clip-row td:nth-child(3) { grid-column: 2 }
+    .clip-row td:last-child { grid-column: 1 / -1 }
+    .clip-row td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 3px; font-size: 12px; color: var(--muted) }
+    .clip-row input[type=number], .clip-row select { width: 100%; max-width: none }
+  }
   .right { text-align: right }
   .empty { color: var(--muted); padding: 16px 0 }
   .timeline { display: grid; gap: 5px; padding: 12px 0; margin-bottom: 8px }
   .timeline-scale { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px }
   .timeline-lane { display: flex; position: relative; height: 24px; background: var(--inset); border-radius: 4px }
-  .timeline-lane button { position: absolute; height: 24px; min-height: 0; min-width: 6px; padding: 0; border-radius: 3px; overflow: hidden; font-size: 10px }
+  .timeline-lane button { position: absolute; height: 24px; min-height: 0; min-width: 6px; padding: 0; border-radius: 3px; container-type: inline-size; font-size: 10px }
+  @container (max-width: 32px) { .timeline-lane button span { display: none } }
   .timeline-lane button[aria-pressed=true] { outline: 2px solid var(--ink); outline-offset: -2px; z-index: 1 }
   .timeline-lane { background-image: repeating-linear-gradient(90deg, transparent 0, transparent calc(20% - 1px), var(--border) calc(20% - 1px), var(--border) 20%) }
   .timeline-scale { margin-left: 98px }
   .roster { display: flex; gap: 6px; flex-wrap: wrap }
   .roster button { min-height: 34px; font-size: 12px; background: var(--inset) }
-  .roster button[aria-pressed=true], .setting-nav button[aria-pressed=true] { border-color: var(--accent); color: var(--accent) }
+  .roster button[aria-pressed=true], .setting-nav button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); background: var(--selected) }
   .player-strip { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 8px; background: var(--inset) }
   .event-row[aria-selected=true], .clip-row[aria-selected=true] { background: var(--selected) }
   .event-row button { min-height: 28px; padding: 3px 7px; font-size: 12px }
@@ -170,6 +242,7 @@
   .field-grid input:not([type=checkbox]), .field-grid select { width: 100% }
   .stretch { grid-column: 1 / -1 }
   #message { position: fixed; left: 50%; translate: -50% 0; bottom: 16px; width: max-content; max-width: min(520px, calc(100vw - 24px)); margin: 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--raised); color: var(--ink); overflow-wrap: anywhere; z-index: 3 }
+  #message { pointer-events: none }
   #message:empty { display: none }
   kbd { display: inline-grid; place-items: center; min-width: 25px; min-height: 23px; padding: 2px; border: 1px solid var(--border); border-radius: 5px; color: var(--ink); background: var(--raised); font-size: 11px }
   .overlay-preview { padding: 15px; background: var(--inset); border: 1px solid var(--line); border-radius: 8px; display: grid; place-items: center; container-type: inline-size }
@@ -182,16 +255,25 @@
   .overlay-key.pressed { background: var(--key-pressed); color: var(--ink-pressed); box-shadow: 0 0 0 var(--key-border-width) var(--key-pressed-border) }
   #overlayBoard .overlay-key { touch-action: none; cursor: grab; user-select: none }
   #overlayBoard .overlay-key[aria-pressed=true] { outline: 2px solid var(--accent); outline-offset: 1px }
-  #overlayDialog .overlay-options { margin-block: 14px; align-items: center }
+  #overlayDialog .overlay-options { margin-block: 8px 12px; align-items: center }
   #overlayDialog fieldset { margin-top: 0 }
-  #overlayDialog > .row:last-child { position: sticky; bottom: -16px; z-index: 3; margin: 14px -16px -16px; padding: 12px 16px; background: var(--panel); border-top: 1px solid var(--line) }
   #overlayDialog { width: min(900px, calc(100% - 32px)) }
   .overlay-editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 350px); gap: 14px; align-items: start }
-  #overlayDialog input[type=color] { padding: 4px; width: 48px }
-  @media(max-width: 700px) { .overlay-editor { grid-template-columns: minmax(0, 1fr) } }
-  .setting-nav { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 }
-  .setting-nav button { min-height: 32px }
-  .setting-panel { padding: 12px; border: 1px solid var(--line); border-radius: 8px; min-height: 110px }
+  #overlayDialog input[type=color] { padding: 3px; min-height: 30px; height: 30px; cursor: pointer }
+  #overlayDialog .field-grid, #overlayDialog .stack { gap: 8px }
+  #overlayDialog label { gap: 5px }
+  #overlayDialog .overlay-options > label { flex: 1 }
+  #overlayDialog .overlay-options fieldset { flex: 1 1 220px }
+  #overlayDialog .overlay-options .checks { max-height: none }
+  #overlayDialog .overlay-editor .row button { width: 100%; padding: 4px }
+  #overlayDialog .overlay-editor fieldset .row label { flex: 1 }
+  #overlayDialog .overlay-editor fieldset .row input { width: 100% }
+  #overlayDialog .overlay-editor .row { align-self: end }
+  @container app (max-width: 700px) { .overlay-editor { grid-template-columns: minmax(0, 1fr) } }
+  .setting-nav { display: flex; flex-wrap: wrap; gap: 4px; margin: 12px 0; padding: 4px; background: var(--inset); border-radius: 9px }
+  .setting-nav button { min-height: 34px; flex: 1; padding: 4px 9px; border-color: transparent; background: transparent }
+  .setting-panel { align-content: start; padding: 4px }
+  #skyboxPreview { aspect-ratio: 16/9; object-fit: contain; width: min(100%, 76vh); margin: 0 auto }
   .clip-color { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end }
   .clip-color input[type=color] { width: 42px; height: 40px; padding: 4px; cursor: pointer }
   .clip-color input[data-unset] { opacity: .55 }
@@ -201,15 +283,16 @@
   .setting-checks input[type=checkbox] { flex: none; margin: 0; width: 15px; height: 15px }
   summary { cursor: pointer; font-weight: 650 }
   details[open] > summary { margin-bottom: 12px }
-  #groupDialog > .row:last-child, #clipDialog > .row:last-child { margin-top: 14px }
   .command-list { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 10px; align-items: center; margin: 0; font-size: 12px }
   .command-list dd { margin: 0 }
   .cine-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 14px }
   .cine-panels > .stack { align-content: start }
-  #cineKeyframePanel { align-self: start }
-  #cinematicScreen .stack > h3 { margin: 0 }
+  #cineKeyEmpty { margin-block: auto; padding: 16px; border: 1px dashed var(--border); border-radius: 8px; text-align: center }
+  #cineTimelinePanel .cine-controls[aria-label="Playback"] { background: var(--inset); border-radius: 8px; padding: 6px 10px }
+  #cineTime { font-size: 16px; font-weight: 600 }
+  #cineGoToMoment { width: 100% }
   .cine-view { display: flex; flex-wrap: wrap; align-items: center }
-  .cine-tools { display: flex; flex-wrap: wrap; gap: 10px 20px }
+  .cine-tools { display: flex; flex-wrap: wrap; gap: 10px 20px; justify-content: space-between }
   .cine-controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center }
   .cine-controls button, .cine-controls select { min-height: 32px; padding: 4px 9px }
   .cine-controls button[aria-pressed=true] { border-color: var(--accent); color: var(--accent) }
@@ -228,17 +311,57 @@
   .cine-scale { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; margin-inline: 12px }
   #cinePose { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px }
   #cinePose input { min-height: 32px; width: 100%; padding: 4px 6px }
-  #cineSource, #cineFeedback, #toolChecks { overflow-wrap: anywhere }
+  #cineSource, #cineFeedback, #workspaceSettings small { overflow-wrap: anywhere }
+  #workspaceSettings .field-grid { grid-template-columns: repeat(auto-fit, minmax(min(156px, 100%), 1fr)) }
+  #workspaceSettingsStatus { flex: 1 1 145px }
+  .tool-field { display: grid; gap: 4px }
+  .tool-field label { display: flex; align-items: center; justify-content: space-between; font-weight: 600 }
+  .tool-field small { font-weight: 500; font-size: 12px }
+  .tool-field [data-found=true] { color: #75d7a3 }
+  .tool-field [data-found=false] { color: #ffad86 }
+  :root[data-theme=light] .tool-field [data-found=true] { color: #13633d }
+  :root[data-theme=light] .tool-field [data-found=false] { color: #973512 }
+  #settingsScreen .stack { gap: 14px }
   code { overflow-wrap: anywhere }
-  @media(max-width: 980px) { .split { grid-template-columns: 1fr } }
-  @media(max-width: 768px) { .topbar { align-items: flex-start; flex-direction: column; gap: 8px } .workspace, .render-columns { grid-template-columns: minmax(0, 1fr) } .library { position: static } #demoCards { max-height: 200px } main { padding-top: 16px } }
-  @media(max-width: 540px) { .setting-panel, .setting-checks, #cinematicScreen .field-grid { grid-template-columns: minmax(0, 1fr) } }
+  @container app (max-width: 980px) {
+    .split { grid-template-columns: minmax(0, 1fr) }
+    #players .scroll { flex: auto; min-height: 0; max-height: 36vh }
+    #positions { width: min(100%, 52vh) }
+    .render-columns { grid-template-columns: minmax(0, 1fr) }
+    .cine-panels { grid-template-columns: minmax(0, 1fr) }
+  }
+  @container app (max-width: 768px) {
+    .topbar { align-items: flex-start; flex-direction: column; gap: 8px }
+    main { padding-top: 12px }
+    .workspace { grid-template-columns: minmax(0, 1fr) }
+    .library { position: static; max-height: none; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px }
+    .library section { padding: 10px }
+    .library > section:first-child { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px }
+    .library > section:has(details[open]), .library:has(#cineShortcuts[hidden]) > section:nth-child(2), #emptyDemoCards { grid-column: 1 / -1 }
+    #demoCards { grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(min(245px, 100%), 1fr)); max-height: 92px }
+    #demoCards button { grid-template-columns: 76px minmax(0, 1fr); gap: 2px 10px; align-items: center }
+    #demoCards .demo-preview { height: 46px; grid-row: span 2 }
+    nav { width: 100% }
+    nav button { flex: 1 1 auto; padding-inline: 9px }
+    #clipDetail > .row { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  }
+  @container app (max-width: 540px) {
+    .setting-panel, .setting-checks, #cinematicScreen .field-grid, #createDialog fieldset { grid-template-columns: minmax(0, 1fr) }
+    #overlayDialog .overlay-options > label { flex-basis: 100% }
+    .radar-transport { grid-template-columns: auto minmax(0, 1fr) }
+    .radar-transport label:last-child { grid-column: 1 / -1 }
+    .timeline-scale { margin-left: 0 }
+    .lanes { grid-template-columns: minmax(0, 1fr); gap: 4px }
+    .player-strip { flex-wrap: wrap }
+    #createDialog fieldset .checks { max-height: 180px }
+    .setting-nav button { flex-basis: 30% }
+  }
 </style>
 <header>
   <div class="topbar layout">
     <div class="brand"><span class="brand-mark" aria-hidden="true">C</span><h1>Cinematics</h1></div>
     <nav aria-label="Workspaces">
-      <button type="button" data-screen="players" aria-current="page">Players</button>
+      <button type="button" data-screen="players">Players</button>
       <button type="button" data-screen="generator">Video generator</button>
       <button type="button" data-screen="cinematicScreen">Cinematic</button>
       <button type="button" data-screen="queueScreen">Render queue <span id="queueCount"></span></button>
@@ -252,7 +375,7 @@
     <aside class="library" aria-label="Demo library">
       <section class="stack">
         <h2>Demo library</h2>
-        <button type="button" data-screen="demoManager" class="secondary">Demo manager</button>
+        <button type="button" data-screen="demoManager" class="secondary" aria-current="page">Demo manager</button>
         <div id="demoCards" role="group" aria-label="Loaded demos" tabindex="-1" hidden></div>
         <small id="emptyDemoCards">No demos loaded.</small>
       </section>
@@ -278,7 +401,7 @@
       </details></section>
     </aside>
 
-    <div class="screen" id="demoManager" hidden>
+    <div class="screen" id="demoManager">
       <section class="stack">
         <div class="row actions"><h2>Demo importer</h2><button id="importDemo">Import from file</button></div>
         <input id="demoFile" type="file" accept=".dem" hidden>
@@ -302,12 +425,12 @@
         <small id="emptyLocalDemos">No demos found in the CS2 installation.</small>
       </section>
     </div>
-    <div class="screen" id="players">
+    <div class="screen" id="players" hidden>
       <section class="stack">
         <div id="roster" class="roster" role="group" aria-label="Demo players"></div>
         <div class="player-strip"><strong id="playerName">Players</strong><div class="meta" id="playerMeta"></div></div>
       </section>
-      <div class="split">
+      <div class="split" id="playerPanels" hidden>
         <section>
           <div class="row actions"><h3>Match events</h3><label>Show<select id="eventType"><option value="kills">Kills</option><option value="deaths">Deaths</option><option value="grenades">Utility</option></select></label></div>
           <div class="scroll"><table id="kills"><thead><tr><th scope="col">Time</th><th scope="col">Moment</th><th scope="col" aria-label="Actions"></th></tr></thead></table></div>
@@ -319,8 +442,8 @@
           <div class="row radar-transport">
             <button id="playRadar" class="secondary" disabled>Play replay</button>
             <label>Replay position<input id="radarTime" type="range" min="0" max="0" step="1" value="0" disabled></label>
+            <label>Zoom<input id="radarZoom" type="range" min="1" max="3" step="0.1" value="1"></label>
           </div>
-          <label>Zoom<input id="radarZoom" type="range" min="1" max="3" step="0.1" value="1"></label>
           <small id="positionLabel">Pick a tick in the event list to plot the players.</small>
         </section>
       </div>
@@ -507,13 +630,16 @@
     </div>
     <div class="screen" id="settingsScreen" hidden>
       <form id="workspaceSettings" class="stack">
-        <section class="stack">
+        <section class="row actions">
           <h2>Settings</h2>
-          <h3>Capture tools</h3>
-          <label>CS2 executable<input id="cs2Path" placeholder="Use detected installation"></label>
-          <label>FFmpeg executable<input id="ffmpegPath" placeholder="Use bundled installation"></label>
-          <label>HLAE executable<input id="hlaePath" placeholder="Use bundled installation"></label>
-          <div id="toolChecks" class="stack" role="status"></div>
+          <small id="workspaceSettingsStatus" role="status"></small>
+          <button id="saveWorkspaceSettings" type="submit">Save settings</button>
+        </section>
+        <section class="stack">
+          <div class="row actions"><h3>Capture tools</h3><button id="reloadWorkspaceSettings" type="button" class="secondary">Check tools</button></div>
+          <div class="tool-field"><label for="cs2Path">CS2 executable<small id="cs2PathStatus" role="status"></small></label><input id="cs2Path"></div>
+          <div class="tool-field"><label for="ffmpegPath">FFmpeg executable<small id="ffmpegPathStatus" role="status"></small></label><input id="ffmpegPath"></div>
+          <div class="tool-field"><label for="hlaePath">HLAE executable<small id="hlaePathStatus" role="status"></small></label><input id="hlaePath"></div>
           <small>Restart Cinematics after changing capture tool paths.</small>
         </section>
         <section class="stack">
@@ -534,8 +660,6 @@
             <label>UI scale<select id="scale"><option>85</option><option selected>100</option><option>115</option><option>130</option></select></label>
             <label>Language<select id="language"><option value="en">English</option><option value="es">Español</option></select></label>
           </div>
-          <div class="row"><button id="saveWorkspaceSettings" type="submit">Save settings</button><button id="reloadWorkspaceSettings" type="button" class="secondary">Check tools</button></div>
-          <small id="workspaceSettingsStatus" role="status"></small>
         </section>
       </form>
     </div>
@@ -560,10 +684,12 @@
   </li>
 </template>
 <dialog id="overlayDialog" aria-labelledby="overlayTitle">
-  <h2 id="overlayTitle">Input overlay</h2>
-  <div class="row">
+  <div class="row actions">
+    <h2 id="overlayTitle">Input overlay</h2>
+    <div class="row">
     <button id="overlayBasic" type="button" class="secondary">WASD + mouse</button>
     <button id="overlayDynamic" type="button" class="secondary">Show extra keys when pressed</button>
+    </div>
   </div>
   <div class="row overlay-options">
     <label>Extra key visibility<select id="overlayExtra"><option value="dynamic">Only when pressed</option><option value="always">Always visible</option></select></label>
@@ -617,33 +743,33 @@
       </div>
     </details>
     <p id="skyboxError" role="status"></p>
-    <div class="row"><button id="applySkybox" type="button">Use skybox</button>
+    <div class="row"><button class="secondary" data-close="skyboxDialog">Cancel</button>
       <button id="previewSkyboxCinematic" class="secondary" type="button">Preview in CS2</button>
-      <button class="secondary" data-close="skyboxDialog">Cancel</button></div>
+      <button id="applySkybox" type="button">Use skybox</button></div>
   </div>
 </dialog>
 <dialog id="createDialog" aria-labelledby="createTitle">
   <h2 id="createTitle">Create clips</h2>
   <fieldset><legend>Players</legend><div class="filter-tools"><button type="button" class="secondary" data-select-all="createPlayers" id="allPlayers">All</button><button type="button" class="secondary" data-select-none="createPlayers">None</button></div><div id="createPlayers" class="checks"></div></fieldset>
-  <div class="row">
+  <div class="field-grid">
     <label>Event type<select id="createType"><option value="kills">Kills</option><option value="deaths">Deaths</option><option value="grenades">Utility</option><option value="rounds">Full rounds</option></select></label>
     <label>POV<select id="createPov"><option value="player">Selected player</option><option value="enemy">Enemy</option></select></label>
+    <label>Seconds before<input id="before" type="number" min="0" max="1500" step="1" value="2"></label>
+    <label>Seconds after<input id="after" type="number" min="0" max="1500" step="1" value="2"></label>
   </div>
   <fieldset><legend>Rounds</legend><div class="filter-tools"><button type="button" class="secondary" data-select-all="createRounds">All</button><button type="button" class="secondary" data-select-none="createRounds">None</button></div><div id="createRounds" class="checks"></div></fieldset>
   <fieldset id="weaponFilter"><legend id="weaponLegend">Weapons</legend><div class="filter-tools"><button type="button" class="secondary" data-select-all="createWeapons">All</button><button type="button" class="secondary" data-select-none="createWeapons">None</button></div><div id="createWeapons" class="checks"></div></fieldset>
-  <div class="row">
-    <label>Seconds before<input id="before" type="number" min="0" max="1500" step="1" value="2"></label>
-    <label>Seconds after<input id="after" type="number" min="0" max="1500" step="1" value="2"></label>
+  <div class="field-grid">
     <label class="check" id="combineLabel"><input id="combine" type="checkbox" checked> Combine nearby action in a round</label>
     <label class="check"><input id="replaceClips" type="checkbox"> Replace existing clips</label>
   </div>
   <p id="createError" role="status"></p>
-  <div class="row"><button id="createConfirm">Create clips</button><button class="secondary" data-close="createDialog">Cancel</button></div>
+  <div class="row"><small id="createHint" role="status"></small><button class="secondary" data-close="createDialog">Cancel</button><button id="createConfirm">Create clips</button></div>
 </dialog>
 <dialog id="clipDialog" aria-labelledby="clipTitle">
   <h2 id="clipTitle">Clip details</h2>
   <div id="clipDetail"></div>
-  <div class="row"><button id="confirmClip">Save clip</button><button class="secondary" data-close="clipDialog">Cancel</button></div>
+  <div class="row"><button class="secondary" data-close="clipDialog">Cancel</button><button id="confirmClip">Save clip</button></div>
 </dialog>
 <dialog id="groupDialog" aria-labelledby="groupTitle">
   <h2 id="groupTitle">Clip settings</h2>
@@ -655,7 +781,7 @@
   <p class="muted">Only values entered here are applied. A dash in a checkbox keeps each clip’s current setting.</p>
   <div id="groupOptions"></div>
   <p id="groupError" role="status"></p>
-  <div class="row actions"><label>Apply to<select id="groupScope"></select></label><div class="row"><button id="confirmGroup">Apply settings</button><button class="secondary" data-close="groupDialog">Cancel</button></div></div>
+  <div class="row actions"><label>Apply to<select id="groupScope"></select></label><div class="row"><button class="secondary" data-close="groupDialog">Cancel</button><button id="confirmGroup">Apply settings</button></div></div>
 </dialog>
 <script src="/input-overlay.js"></script>
 <script src="/radar-camera.js"></script>
@@ -952,7 +1078,23 @@ function renderPlayer() {
   $('playerName').textContent = player?.name || 'Players';
   const stats = player?.stats || { kills: kills.length, deaths: deaths.length,
     assists: current?.deaths.filter(e => e.assister_steamid === id).length ?? 0 };
-  $('playerMeta').textContent = player ? `K ${stats.kills}  /  D ${stats.deaths}  /  A ${stats.assists}` : 'Import a demo to view the roster.';
+  $('playerPanels').hidden = !current;
+  const meta = $('playerMeta');
+  meta.replaceChildren();
+  if (player) {
+    for (const [label, value] of [['Kills', stats.kills], ['Deaths', stats.deaths], ['Assists', stats.assists]]) {
+      const stat = document.createElement('span');
+      const number = document.createElement('strong');
+      number.textContent = value;
+      stat.append(number, label);
+      meta.append(stat);
+    }
+  } else {
+    const open = document.createElement('button');
+    open.textContent = 'Open a demo';
+    open.onclick = () => showScreen('demoManager');
+    meta.append(open);
+  }
   for (const body of [...$('kills').tBodies]) body.remove();
   const roundStarts = new Map(current?.roundStarts.map(event => [event.total_rounds_played, event.tick]));
   const addPlayer = (cell, name, team) => {
@@ -1024,16 +1166,18 @@ function renderSequences() {
       renderTimeline();
     };
     row.insertCell().append(pick);
-    for (const key of ['name', 'startTick', 'endTick']) {
+    for (const [key, label] of [['name', 'Clip'], ['startTick', 'Start tick'], ['endTick', 'End tick']]) {
       const input = document.createElement('input');
       input.value = sequence[key];
-      input.setAttribute('aria-label', `${key} for sequence ${index + 1}`);
+      input.setAttribute('aria-label', `${label} for sequence ${index + 1}`);
       if (key !== 'name') { input.type = 'number'; input.min = '0'; }
       input.onchange = () => {
         sequence[key] = key === 'name' ? input.value : Number(input.value);
         renderTimeline();
       };
-      row.insertCell().append(input);
+      const cell = row.insertCell();
+      if (key !== 'name') cell.dataset.label = label;
+      cell.append(input);
     }
     const pov = document.createElement('select');
     pov.setAttribute('aria-label', `POV player for sequence ${index + 1}`);
@@ -1043,7 +1187,9 @@ function renderSequences() {
     }
     pov.value = sequence.povSteamId;
     pov.onchange = () => { sequence.povSteamId = pov.value; refreshClipActions(); };
-    row.insertCell().append(pov);
+    const povCell = row.insertCell();
+    povCell.dataset.label = 'POV player';
+    povCell.append(pov);
     const actions = row.insertCell();
     const edit = document.createElement('button');
     edit.className = 'secondary';
@@ -1134,7 +1280,9 @@ function renderTimeline() {
     bar.style.left = `${(sequence.startTick - start) * 100 / (end - start)}%`;
     bar.style.width = `${Math.max(0, sequence.endTick - sequence.startTick) * 100 / (end - start)}%`;
     bar.title = `${sequence.name} · ${sequence.startTick}–${sequence.endTick}`;
-    bar.textContent = `#${index + 1}`;
+    const number = document.createElement('span');
+    number.textContent = `#${index + 1}`;
+    bar.append(number);
     bar.setAttribute('aria-label', bar.title);
     bar.setAttribute('aria-pressed', selectedClips.has(sequence));
     bar.onclick = () => inspectClip(index);
@@ -1480,11 +1628,11 @@ function renderLibrary() {
     card.setAttribute('aria-label', `Open ${file.name}`);
     if (current?.demo === file.path) card.setAttribute('aria-current', 'true');
     const title = document.createElement('strong');
-    title.textContent = file.name;
+    title.textContent = demoTitle(file);
     const meta = document.createElement('small');
-    meta.textContent = demoDetails(file);
+    meta.textContent = demoDetails(file, title.textContent);
     card.append(demoPreview(file.map), title, meta);
-    card.onclick = () => selectLibraryDemo(file.path);
+    card.onclick = () => selectLibraryDemo(file.path, !$('demoManager').hidden);
     cards.append(card);
   }
   cards.scrollTop = scrollTop;
@@ -1508,12 +1656,19 @@ function renderLibrary() {
       const summary = document.createElement('div');
       const title = document.createElement('strong');
       title.title = file.path;
-      title.textContent = file.name;
+      title.textContent = demoTitle(file);
       const meta = document.createElement('small');
       const selected = current?.demo === file.path;
-      const details = demoDetails(file, true);
+      const details = demoDetails(file, title.textContent);
       meta.textContent = selected ? `Active · ${details}` : details;
       summary.append(title, meta);
+      if (title.textContent !== file.name) {
+        const filename = document.createElement('small');
+        filename.className = 'demo-filename';
+        filename.textContent = file.name;
+        filename.title = file.path;
+        summary.append(filename);
+      }
       description.append(demoPreview(file.map), summary);
       const actions = document.createElement('div');
       actions.className = 'row demo-row-actions';
@@ -1539,12 +1694,18 @@ function renderLibrary() {
 }
 
 const demoFileSize = bytes => `${(bytes / 1e6).toFixed(1)} MB`;
-function demoDetails(file, showDate = false) {
+const matchDate = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+function demoTitle(file) {
+  if (!file.map || !Number.isFinite(file.modifiedAt) || !/^match730_\d+_\d+_\d+\.dem$/i.test(file.name)) return file.name;
+  return `${file.map} · ${matchDate.format(file.modifiedAt)}`;
+}
+function demoDetails(file, title) {
   if (file.bytes === undefined) return 'File unavailable';
   const demo = current?.demo === file.path ? current : workspaces.get(file.path)?.demo;
-  return [file.map, demo?.durationTicks ? clockLabel(demo.durationTicks / 64) : '',
+  const custom = title === file.name;
+  return [custom && file.map, demo?.durationTicks ? clockLabel(demo.durationTicks / 64) : '',
     demo && `${demo.rounds.length} rounds`, demoFileSize(file.bytes),
-    showDate && new Date(file.modifiedAt).toLocaleDateString()].filter(Boolean).join(' · ');
+    custom && new Date(file.modifiedAt).toLocaleDateString()].filter(Boolean).join(' · ');
 }
 function demoPreview(map) {
   const preview = document.createElement('span');
@@ -1748,9 +1909,14 @@ function killfeedPicker(ids, onChange, bulk = false) {
 let creatingClips = false;
 function refreshCreateConfirm() {
   const type = $('createType').value;
-  $('createConfirm').disabled = creatingClips || !selected('createPlayers').length ||
-    !selected('createRounds').length || (type !== 'rounds' && !selected('createWeapons').length) ||
-    !$('before').validity.valid || !$('after').validity.valid;
+  let hint = '';
+  if (!selected('createPlayers').length) hint = 'Select a player.';
+  else if (!selected('createRounds').length) hint = 'Select at least one round.';
+  else if (type !== 'rounds' && !selected('createWeapons').length) {
+    hint = type === 'grenades' ? 'Select a utility type.' : 'Select a weapon.';
+  } else if (!$('before').validity.valid || !$('after').validity.valid) hint = 'Enter whole seconds from 0 to 1500.';
+  $('createHint').textContent = hint;
+  $('createConfirm').disabled = creatingClips || Boolean(hint);
 }
 function populateWeapons() {
   const type = $('createType').value;
@@ -1927,24 +2093,33 @@ function applyWorkspaceSettings({ settings, paths, checks, restartRequired }) {
   const root = document.documentElement;
   root.dataset.theme = settings.theme;
   root.dataset.background = settings.background;
-  root.style.zoom = settings.scale / 100;
+  root.style.setProperty('--ui-scale', settings.scale / 100);
   root.lang = settings.language;
   for (const [node, text] of staticLabels) {
     node.data = settings.language === 'es' ? text.replace(text.trim(), spanish[text.trim()]) : text;
   }
-  $('toolChecks').replaceChildren();
-  for (const [key, location] of Object.entries(paths)) {
-    const row = document.createElement('small');
-    row.textContent = `${checks[key] ? 'Found' : 'Missing'} · ${location}`;
-    $('toolChecks').append(row);
-  }
+  showToolChecks({ settings, paths, checks });
   $('workspaceSettingsStatus').textContent = restartRequired ? 'Restart Cinematics to apply the new tool paths.' : '';
 }
-async function loadWorkspaceSettings() {
-  try { applyWorkspaceSettings(await api('/api/settings')); }
+function showToolChecks({ settings, paths, checks }) {
+  for (const [key, location] of Object.entries(paths)) {
+    const input = $(key);
+    const status = $(key + 'Status');
+    input.placeholder = location;
+    input.title = location;
+    input.oninput = () => {
+      const dirty = input.value.trim() !== settings[key];
+      status.textContent = dirty ? 'Save to check' : checks[key] ? 'Found' : 'Missing';
+      status.dataset.found = dirty ? '' : String(checks[key]);
+    };
+    input.oninput();
+  }
+}
+async function loadWorkspaceSettings(apply = applyWorkspaceSettings) {
+  try { apply(await api('/api/settings')); }
   catch (error) { $('workspaceSettingsStatus').textContent = error.message; }
 }
-$('reloadWorkspaceSettings').onclick = loadWorkspaceSettings;
+$('reloadWorkspaceSettings').onclick = () => loadWorkspaceSettings(showToolChecks);
 $('workspaceSettings').onsubmit = async event => {
   event.preventDefault();
   const input = Object.fromEntries(workspaceKeys.map(key => [key, $(key).value.trim()]));
