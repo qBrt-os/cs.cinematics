@@ -13,6 +13,16 @@ const { sizeRenderJobs } = require('../src/render-size');
 const { validGraphicsVideo, readGraphicsConfigs, saveGraphicsConfig, deleteGraphicsConfig } = require('../src/graphics-config');
 const replayScript = name => ['spectator-effects.js', name].map(file => fs.readFileSync(path.join(__dirname, '..', 'src', file), 'utf8')).join('\n');
 
+test('Native HUD confirmation applies only to the current unverified build', () => {
+  const { checkNativeHud } = require('../src/render');
+  const newer = { available: true, build: '123', warning: 'Untested build' };
+  assert.equal(checkNativeHud(undefined, { available: true }), undefined);
+  assert.throws(() => checkNativeHud(undefined, newer), /Untested build/);
+  assert.throws(() => checkNativeHud('122', newer), /Untested build/);
+  assert.equal(checkNativeHud('123', newer), '123');
+  assert.throws(() => checkNativeHud('123', { available: false, reason: 'Wrong DLL' }), /Wrong DLL/);
+});
+
 test('capture graphics configs save independently and reject invalid replacements', t => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'cinematics-graphics-'));
   const file = path.join(folder, 'graphics-configs.data');

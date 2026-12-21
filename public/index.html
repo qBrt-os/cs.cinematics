@@ -1381,10 +1381,10 @@ function sequenceOptions(sequence, bulk = false) {
         control.append(label, picker);
         panel.append(control);
       } else panel.append(label);
-      if (key === 'hudMode' && !nativeHud.available) {
+      if (key === 'hudMode' && (!nativeHud.available || nativeHud.warning)) {
         const hint = document.createElement('small');
         hint.className = 'stretch';
-        hint.textContent = nativeHud.reason;
+        hint.textContent = nativeHud.warning || nativeHud.reason;
         panel.append(hint);
       }
     }
@@ -2853,7 +2853,12 @@ $('openGeneratorFromQueue').onclick = () => {
 async function queue(overlayOnly) {
   try {
     const settings = { ...readRenderSettings(), overlayOnly };
-    await post('/api/renders', { demo: current.demo, sequences, settings });
+    let confirmedHudBuild;
+    if (!overlayOnly && nativeHud.warning && sequences.some(clip => clip.hudMode === 'native')) {
+      if (!confirm(`${nativeHud.warning}\n\nQueue this render with Native player HUD anyway?`)) return;
+      confirmedHudBuild = nativeHud.build;
+    }
+    await post('/api/renders', { demo: current.demo, sequences, settings, confirmedHudBuild });
     await refreshRenders();
     showScreen('queueScreen');
     message('Added to the render queue.');

@@ -50,7 +50,7 @@ $stock = Join-Path $toolsDir 'hlae-2.193.2'
 $pov = Join-Path $toolsDir 'hlae-pov-2.193.2'
 $ffmpeg = Join-Path $toolsDir 'ffmpeg'
 $povHook = Join-Path $pov 'x64\AfxHookSource2.dll'
-$povHookHash = '6d3b9c5fb9a7a72b0a39e452993126adcfb15cf58326a0783157536d18cbfccb'
+$povHookHash = '6c62555f26d7158bff334be7a977dbc4966ce6f500ef210bd08951c4696d937a'
 $staging = $null
 
 Push-Location -LiteralPath $PSScriptRoot
@@ -79,9 +79,9 @@ try {
         (Get-FileHash -LiteralPath $povHook -Algorithm SHA256).Hash -ne $povHookHash) {
         $stagedPov = Join-Path $staging 'pov'
         Copy-Item -LiteralPath $stock -Destination $stagedPov -Recurse
-        $povRelease = 'prerelease-111-078ab89d96a106fbd8ace449b1b77b4aa06009b1'
-        Expand-VerifiedArchive "https://github.com/WangChuDi/advancedfx/releases/download/$povRelease/AfxHookSource2-078ab89d96a1-windows-x64.zip" `
-            'c97ee055c781d665fe6c6d36d35454a8f88d092a903171885c1119a38550fe0e' (Join-Path $stagedPov 'x64')
+        $povRelease = 'prerelease-117-d55492019e789e957f5fac43214a763e44c20f43'
+        Expand-VerifiedArchive "https://github.com/WangChuDi/advancedfx/releases/download/$povRelease/AfxHookSource2-d55492019e78-windows-x64.zip" `
+            '466ee5c6b657245363314dacfc6ff6585b773cc821d41da7618309a405501d29' (Join-Path $stagedPov 'x64')
         $stagedHook = Join-Path $stagedPov 'x64\AfxHookSource2.dll'
         if ((Get-FileHash -LiteralPath $stagedHook -Algorithm SHA256).Hash -ne $povHookHash) {
             throw 'The installed DLL did not match the expected Native player HUD hook.'
@@ -98,7 +98,7 @@ try {
         Install-ToolFolder $stagedFfmpeg $ffmpeg
     }
 
-    node.exe -e "const hud = require('./src/render').nativeHudStatus(); console.log(hud.available ? 'Native player HUD is ready.' : hud.reason)"
+    node.exe -e "const hud = require('./src/render').nativeHudStatus(); console.log(hud.warning || hud.reason || 'Native player HUD is ready.')"
     if ($LASTEXITCODE -ne 0) { throw 'Could not check the Native player HUD installation. See the error above.' }
     Write-Host 'Setup complete. Open Start Cinematics.cmd to launch the app.'
 } finally {

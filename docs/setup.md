@@ -28,9 +28,11 @@ npm.cmd start
 
 ## Native player HUD
 
-This mode requires **CS2 Steam build `27045800`** and the exact DLL from WangChuDi prerelease 111. Setup installs the pinned hook and checks compatibility. Choose **Demo HUD** with a compatible HLAE build if Native player HUD is unavailable.
+Verified on **CS2 Steam build `27459479`** with WangChuDi prerelease 117. After updating Cinematics, close CS2 and run **Setup Cinematics.cmd** to install the pinned hook. Setup backs up the previous installation.
 
-For manual installation, copy the HLAE installation to `.tools/hlae-pov-2.193.2`. Extract the Windows x64 prerelease 111 ZIP into its `x64/` folder, replacing `AfxHookSource2.dll`. Keep the bundled notices. [WangChuDi prerelease 111](https://github.com/WangChuDi/advancedfx/releases/tag/prerelease-111-078ab89d96a106fbd8ace449b1b77b4aa06009b1)
+On newer CS2 builds, Cinematics asks for confirmation when you queue a Native player HUD render. Try a short clip first. If the HUD looks wrong or CS2 crashes, use **Demo HUD** with a compatible HLAE build. If CS2 updates again before capture, refresh Cinematics and queue the job again. An unreadable build, an older build, or a missing or mismatched hook blocks Native player HUD.
+
+For manual installation, copy the HLAE installation to `.tools/hlae-pov-2.193.2`. Extract the Windows x64 prerelease 117 ZIP into its `x64/` folder, replacing `AfxHookSource2.dll`. Keep the bundled notices. [WangChuDi prerelease 117](https://github.com/WangChuDi/advancedfx/releases/tag/prerelease-117-d55492019e789e957f5fac43214a763e44c20f43)
 
 Run `node -p "require('./src/render').nativeHudStatus()"` from the project folder. When it reports `available: true`, select **Native player HUD** in **Video generator → Clip settings → Interface**.
 

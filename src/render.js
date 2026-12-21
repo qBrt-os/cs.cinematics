@@ -16,8 +16,8 @@ const povHlae = path.join(__dirname, '..', '.tools', 'hlae-pov-2.193.2', 'HLAE.e
 const source2Hook = launcher => path.join(path.dirname(launcher), 'x64', 'AfxHookSource2.dll');
 const ffprobe = path.join(path.dirname(ffmpeg), 'ffprobe.exe');
 const videoCodecs = new Map([['libx264', 'h264'], ['h264_amf', 'h264'], ['av1_amf', 'av1']]);
-const povBuild = '27045800';
-const povHookHash = '6d3b9c5fb9a7a72b0a39e452993126adcfb15cf58326a0783157536d18cbfccb';
+const povBuild = '27459479';
+const povHookHash = '6c62555f26d7158bff334be7a977dbc4966ce6f500ef210bd08951c4696d937a';
 
 function nativeHudStatus(launcher = povHlae, game = cs2) {
   const unavailable = reason => ({ available: false, reason });
@@ -26,18 +26,29 @@ function nativeHudStatus(launcher = povHlae, game = cs2) {
   let gameBuild;
   try { gameBuild = readFileSync(manifest, 'utf8').match(/"buildid"\s+"(\d+)"/)?.[1]; } catch {}
   if (!gameBuild) return unavailable('The CS2 Steam build could not be read. Set CINEMATICS_CS2 to cs2.exe in your Steam library.');
-  if (gameBuild !== povBuild) return unavailable(`Native player HUD requires CS2 Steam build ${povBuild}. Installed build ${gameBuild}.`);
   try {
     const sha = createHash('sha256').update(readFileSync(source2Hook(launcher))).digest('hex');
-    if (sha !== povHookHash) return unavailable('Install the WangChuDi prerelease 111 Windows x64 ZIP over the POV copy of HLAE.');
+    if (sha !== povHookHash) return unavailable('Run Setup Cinematics.cmd to install the verified Native player HUD hook.');
   } catch { return unavailable('Extract the WangChuDi ZIP into .tools/hlae-pov-2.193.2/x64 to install AfxHookSource2.dll.'); }
-  return { available: true };
+  if (gameBuild === povBuild) return { available: true };
+  if (Number(gameBuild) > Number(povBuild)) {
+    return { available: true, build: gameBuild,
+      warning: `Native player HUD was tested on CS2 build ${povBuild}. On your newer build ${gameBuild}, the HUD may display incorrectly or CS2 may crash.` };
+  }
+  return unavailable(`Update CS2 to build ${povBuild} or newer to use Native player HUD.`);
 }
 
-function captureLauncher(nativeHud) {
+function checkNativeHud(confirmedBuild, status = nativeHudStatus()) {
+  if (!status.available) throw new Error(status.reason);
+  if (status.warning && status.build !== confirmedBuild) {
+    throw new Error(`${status.warning} Refresh Cinematics and queue the job again to confirm.`);
+  }
+  return status.build;
+}
+
+function captureLauncher(nativeHud, confirmedBuild) {
   if (!nativeHud) return hlae;
-  const available = nativeHudStatus();
-  if (!available.available) throw new Error(available.reason);
+  checkNativeHud(confirmedBuild);
   return povHlae;
 }
 const hidePlaybackHud = [
@@ -399,7 +410,7 @@ function captureSessions(attempts, warmup) {
 async function* renderClips(demo, attempts, settings, folder, signal, progress) {
   if (!attempts.length) return;
   const frames = settings.output === 'frames';
-  const launcher = captureLauncher(attempts.some(({ sequence }) => sequence.hudMode === 'native'));
+  const launcher = captureLauncher(attempts.some(({ sequence }) => sequence.hudMode === 'native'), settings.confirmedHudBuild);
   for (const file of [cs2, launcher, source2Hook(launcher), ...(frames ? [] : [ffmpeg, ffprobe])]) {
     if (!(await fs.stat(file).catch(() => null))?.isFile()) throw new Error(`Missing capture tool: ${file}`);
   }
@@ -679,4 +690,4 @@ async function concatenateClips(files, folder, name, signal) {
   return target;
 }
 
-module.exports = { renderClips, finalizeClip, renderOverlay, probe, captureCommands, captureSessions, configureHlaeFfmpeg, configureGraphicsSession, cinematicSession, cinematicScene, finalizeCinematicTake, concatenateClips, hudCommands, radarCommands, killfeedCommands, deathNoticeLifetime, depthOfFieldCommands, depthOfFieldPresets, nativeHudStatus, videoCodecs };
+module.exports = { renderClips, finalizeClip, renderOverlay, probe, captureCommands, captureSessions, configureHlaeFfmpeg, configureGraphicsSession, cinematicSession, cinematicScene, finalizeCinematicTake, concatenateClips, hudCommands, radarCommands, killfeedCommands, deathNoticeLifetime, depthOfFieldCommands, depthOfFieldPresets, nativeHudStatus, checkNativeHud, videoCodecs };

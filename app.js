@@ -6,7 +6,7 @@ const { pipeline } = require('node:stream/promises');
 const { randomUUID } = require('node:crypto');
 const { WebSocket, WebSocketServer } = require('ws');
 const { renderClips, renderOverlay, configureGraphicsSession, cinematicSession, cinematicScene, finalizeCinematicTake, concatenateClips,
-  depthOfFieldPresets, nativeHudStatus, videoCodecs } = require('./src/render');
+  depthOfFieldPresets, nativeHudStatus, checkNativeHud, videoCodecs } = require('./src/render');
 const { analyzeDemo, demoDuration, planClips, positionsAt, radarReplay } = require('./src/demo');
 const { createDemoLibrary } = require('./src/demo-library');
 const { createMapReader } = require('./src/maps');
@@ -234,16 +234,14 @@ function queueRender(input) {
   const project = validProject(input);
   const settings = validRenderSettings(input.settings);
   if (!project.sequences.length) throw new Error('Add a sequence before rendering');
-  if (!settings.overlayOnly && project.sequences.some(clip => clip.hudMode === 'native')) {
-    const nativeHud = nativeHudStatus();
-    if (!nativeHud.available) throw new Error(nativeHud.reason);
-  }
+  const confirmedHudBuild = !settings.overlayOnly && project.sequences.some(clip => clip.hudMode === 'native')
+    ? checkNativeHud(input.confirmedHudBuild) : undefined;
   checkConcatenation(project.sequences, settings);
   const video = settings.overlayOnly ? undefined : graphicsVideo(settings.graphicsProfile);
   const id = randomUUID();
   const dir = path.join(renderDir, id);
   fs.mkdirSync(dir, { recursive: true });
-  const job = { id, createdAt: Date.now(), ...project, settings, graphicsVideo: video, outputs: [], status: 'Queued' };
+  const job = { id, createdAt: Date.now(), ...project, settings, confirmedHudBuild, graphicsVideo: video, outputs: [], status: 'Queued' };
   fs.writeFileSync(path.join(dir, 'job.json'), JSON.stringify(job, null, 2), { flag: 'wx' });
   return job;
 }
@@ -323,7 +321,7 @@ async function runRender(job, signal) {
     if (!job.settings.overlayOnly) {
       const session = path.join(dir, `capture-${randomUUID()}`);
       intermediateFiles.push(session);
-      const settings = { ...job.settings, graphicsVideo: job.graphicsVideo };
+      const settings = { ...job.settings, graphicsVideo: job.graphicsVideo, confirmedHudBuild: job.confirmedHudBuild };
       for await (const { index, file, depth, intermediates = [] } of renderClips(job.demo, attempts, settings, session, signal, progress)) {
         clips.push(file);
         resultFor(index, depth ? [file, depth] : [file], 'Completed');
