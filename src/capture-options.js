@@ -27,10 +27,18 @@ function ffmpegOptions(value = '') {
 
 function cs2LaunchOptions(value = '') {
   if (typeof value !== 'string' || value.length > 512) throw new Error('Invalid CS2 launch options.');
-  const args = value.toLowerCase().match(/\S+/g) || [];
+  const args = value.match(/\S+/g) || [];
   for (let index = 0; index < args.length; index++) {
-    const flag = args[index];
+    const flag = args[index].toLowerCase();
+    args[index] = flag;
     if (launchFlags.has(flag)) continue;
+    if (flag === '+exec') {
+      if (!/^[a-z0-9_][a-z0-9_.-]*\.cfg$/i.test(args[index + 1] ?? '')) {
+        throw new Error('Use +exec with a .cfg filename in the CS2 cfg folder, for example +exec a.cfg.');
+      }
+      index++;
+      continue;
+    }
     if ((flag === '-refresh' || flag === '-freq') && /^[1-9]\d{1,2}$/.test(args[index + 1] ?? '')) {
       index++;
       continue;

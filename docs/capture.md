@@ -36,7 +36,9 @@ To delete a saved config, select it under **Settings → Capture graphics** and 
 
 ## HUD, audio, and appearance
 
-**Demo HUD** uses the standard CS2 replay layout. **Native player HUD** adds the optional pinned HLAE fork and can hide the radar. [HUD compatibility](setup.md#native-player-hud)
+**Demo HUD** uses the standard CS2 replay layout. Choose **Native player HUD** under **Clip settings → Interface** to adjust radar zoom, size, centering and rotation, or hide the radar. Lower zoom shows more of the map. Try zoom `0.3` and size `1.3` for a large radar with a wide view. [HUD compatibility](setup.md#native-player-hud)
+
+To load a CS2 config at launch, enter `+exec a.cfg` under **Advanced render settings → CS2 launch options**. Use a filename in `game/csgo/cfg` without spaces or a folder path. The config runs for the whole session, including other HUD modes. Explicit Native HUD radar settings override it for that clip. Leave fields blank or checkboxes at the dash to inherit the launch settings when editing a single clip.
 
 **Interface** controls assists, death notice duration, kill feed player filtering, and the three spectator effects. **Player X-ray** shows player outlines, **Utility X-ray** shows grenade outlines, and **Utility trails** shows grenade flight paths. **Permanent death notices** carries the feed across consecutive clips with the same filter. Cinematics can fast-forward gaps at up to 8×, then return to normal speed for the next clip.
 

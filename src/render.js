@@ -75,7 +75,15 @@ function audioCommands({ hudMode, muteMusic, muteVoiceChat, muteGameCallouts }) 
 }
 
 function hudCommands(sequence) {
-  return [`cl_draw_only_deathnotices ${Number(sequence.hudMode === 'notices')}`, ...audioCommands(sequence)];
+  const commands = [`cl_draw_only_deathnotices ${Number(sequence.hudMode === 'notices')}`, ...audioCommands(sequence)];
+  if (sequence.hudMode === 'native' && !sequence.hideRadar) {
+    const { radarZoom, radarSize, radarCentered, radarRotate } = sequence;
+    if (radarZoom !== undefined) commands.push('cl_radar_scale_dynamic 0', `cl_radar_scale ${radarZoom}`);
+    if (radarSize !== undefined) commands.push(`cl_hud_radar_scale ${radarSize}`);
+    if (radarCentered !== undefined) commands.push(`cl_radar_always_centered ${Number(radarCentered)}`);
+    if (radarRotate !== undefined) commands.push(`cl_radar_rotate ${Number(radarRotate)}`);
+  }
+  return commands;
 }
 
 const radarPanel = 'mirv_panorama panelStyle panelId=HudRadar';

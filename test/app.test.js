@@ -121,7 +121,21 @@ test('accepts encoding and launch options without handing control of input or ou
   assert.deepEqual(ffmpegOptions('-g 120 -bf 2 -profile:v high'), ['-g', '120', '-bf', '2', '-profile:v', 'high']);
   assert.deepEqual(cs2LaunchOptions('-nojoy -refresh 144'), ['-nojoy', '-refresh', '144']);
   assert.throws(() => ffmpegOptions('-vf movie=another-file.mp4'), /Unsupported FFmpeg/);
-  assert.throws(() => cs2LaunchOptions('+exec extra.cfg'), /Unsupported CS2/);
+  assert.deepEqual(cs2LaunchOptions('-NOJOY +exec My-Radar.cfg -freq 144'), ['-nojoy', '+exec', 'My-Radar.cfg', '-freq', '144']);
+  for (const invalid of ['+exec', '+exec ../a.cfg', '+exec C:\\a.cfg', '+exec a.cfg;quit', '+exec a.txt', '+exec a.cfg +quit']) {
+    assert.throws(() => cs2LaunchOptions(invalid), /CS2|\+exec/);
+  }
+});
+
+test('only a visible Native player HUD applies clip radar overrides', () => {
+  const radar = { radarZoom: 0.3, radarSize: 1.3, radarCentered: false, radarRotate: true };
+  assert.deepEqual(hudCommands({ ...radar, hudMode: 'native' }), [
+    'cl_draw_only_deathnotices 0', 'cl_radar_scale_dynamic 0', 'cl_radar_scale 0.3',
+    'cl_hud_radar_scale 1.3', 'cl_radar_always_centered 0', 'cl_radar_rotate 1',
+  ]);
+  for (const mode of [{ hudMode: 'demo' }, { hudMode: 'notices' }, { hudMode: 'native', hideRadar: true }]) {
+    assert.deepEqual(hudCommands({ ...mode, ...radar }), hudCommands(mode));
+  }
 });
 
 test('appearance settings produce scoped game commands', () => {

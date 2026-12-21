@@ -165,14 +165,16 @@ function validProject(project) {
 
 const clipOptions = ['recordAudio', 'recordDepth', 'xray', 'utilityXray', 'utilityTrails', 'hudMode', 'hideFlash', 'cameraPath', 'frameSampling', 'fov',
   'depthOfField', 'deathNoticeSeconds', 'permanentDeathNotices', 'hideAssists', 'muteMusic', 'muteVoiceChat', 'muteGameCallouts',
-  'hideRadar', 'killfeedPlayerIds', 'povSteamId', ...appearanceKeys];
+  'hideRadar', 'radarZoom', 'radarSize', 'radarCentered', 'radarRotate', 'killfeedPlayerIds', 'povSteamId', ...appearanceKeys];
 function validClipOptions(options) {
   const { recordAudio, recordDepth, xray, utilityXray, utilityTrails, hudMode, hideFlash, cameraPath, frameSampling, fov,
     depthOfField, deathNoticeSeconds, permanentDeathNotices, hideAssists, muteMusic, muteVoiceChat, muteGameCallouts,
-    hideRadar, killfeedPlayerIds, povSteamId } = options;
+    hideRadar, radarZoom, radarSize, radarCentered, radarRotate, killfeedPlayerIds, povSteamId } = options;
   return validAppearance(options) && [recordAudio, recordDepth, xray, utilityXray, utilityTrails, hideFlash, permanentDeathNotices, hideAssists, muteMusic,
-    muteVoiceChat, muteGameCallouts, hideRadar]
+    muteVoiceChat, muteGameCallouts, hideRadar, radarCentered, radarRotate]
     .every(value => value === undefined || typeof value === 'boolean') &&
+    (radarZoom === undefined || (Number.isFinite(radarZoom) && radarZoom >= 0.25 && radarZoom <= 1)) &&
+    (radarSize === undefined || (Number.isFinite(radarSize) && radarSize >= 0.8 && radarSize <= 1.3)) &&
     (hudMode === undefined || ['demo', 'native', 'notices'].includes(hudMode)) &&
     (cameraPath === undefined || (typeof cameraPath === 'string' && cameraPath.length <= 4096 && path.isAbsolute(cameraPath) &&
       !/[\x00-\x1f";{}]/.test(cameraPath) && path.extname(cameraPath).toLowerCase() === '.xml')) &&

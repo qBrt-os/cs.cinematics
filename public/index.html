@@ -281,6 +281,9 @@
   .setting-checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px }
   .setting-checks .check { min-height: 36px; padding: 5px 8px; gap: 8px; background: var(--inset); border: 1px solid var(--line); border-radius: 6px }
   .setting-checks input[type=checkbox] { flex: none; margin: 0; width: 15px; height: 15px }
+  .radar-settings { margin-top: 0 }
+  .radar-settings:disabled, .radar-settings:enabled label:has(:disabled) { opacity: .55 }
+  .radar-settings label:has(:disabled) { cursor: default }
   summary { cursor: pointer; font-weight: 650 }
   details[open] > summary { margin-bottom: 12px }
   .command-list { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 10px; align-items: center; margin: 0; font-size: 12px }
@@ -481,7 +484,7 @@
         <label>TrueView<select id="trueView"><option value="">Game default</option><option value="0">Off</option><option value="1">Matching demo builds</option><option value="2">Try on every demo</option></select></label>
         <label>Warm-up ticks<input id="warmup" type="number" min="0" max="8192" value="192"></label>
         <label class="stretch">FFmpeg output options<input id="ffmpegArgs" maxlength="1024" placeholder="-g 120 -bf 2"></label>
-        <label class="stretch">CS2 launch options<input id="launchArgs" maxlength="512" placeholder="-nojoy -noborder"></label>
+        <label class="stretch">CS2 launch options<input id="launchArgs" maxlength="512" placeholder="-nojoy -noborder +exec a.cfg"></label>
         <label class="check"><input id="keepIntermediate" type="checkbox"> Keep intermediate files</label>
       </div></details></section>
       <section>
@@ -1348,12 +1351,16 @@ function inspectClip(index) {
 const clipFields = [
   { area: 'Interface', key: 'hudMode', label: 'HUD', values: { demo: 'Demo HUD', native: 'Native player HUD', notices: 'Death notices only' } },
   { area: 'Interface', key: 'deathNoticeSeconds', label: 'Death notice duration (seconds)', min: 0, max: 999999, step: 0.1 },
-  { area: 'Interface', key: 'hideRadar', label: 'Hide Native HUD radar', checkbox: true, inherit: true },
   { area: 'Interface', key: 'xray', label: 'Player X-ray', checkbox: true, inherit: true },
   { area: 'Interface', key: 'utilityXray', label: 'Utility X-ray', checkbox: true },
   { area: 'Interface', key: 'utilityTrails', label: 'Utility trails', checkbox: true },
   { area: 'Interface', key: 'permanentDeathNotices', label: 'Permanent death notices', checkbox: true },
   { area: 'Interface', key: 'hideAssists', label: 'Hide assists', checkbox: true },
+  { area: 'Interface', radar: true, key: 'radarZoom', label: 'Radar zoom (0.25–1)', min: 0.25, max: 1, step: 0.01 },
+  { area: 'Interface', radar: true, key: 'radarSize', label: 'Radar size (0.8–1.3)', min: 0.8, max: 1.3, step: 0.01 },
+  { area: 'Interface', radar: true, key: 'radarCentered', label: 'Always center player', checkbox: true, inherit: true },
+  { area: 'Interface', radar: true, key: 'radarRotate', label: 'Rotate radar', checkbox: true, inherit: true },
+  { area: 'Interface', radar: true, key: 'hideRadar', label: 'Hide radar', checkbox: true, inherit: true },
   { area: 'Interface', key: 'killfeedPlayerIds', label: 'Kill feed players' },
   { area: 'Recording', key: 'recordAudio', label: 'Record game audio', checkbox: true, inherit: true },
   { area: 'Recording', key: 'muteMusic', label: 'Mute game music', checkbox: true },
@@ -1400,6 +1407,13 @@ function sequenceOptions(sequence, bulk = false) {
       for (const child of options.querySelectorAll('.setting-panel')) child.hidden = child !== panel;
     };
     const areaFields = fields.filter(item => item.area === area);
+    let radarSettings;
+    const updateRadarSettings = () => {
+      radarSettings.disabled = sequence.hudMode !== 'native' || !nativeHud.available;
+      for (const input of radarSettings.querySelectorAll('input')) {
+        input.disabled = input.dataset.key !== 'hideRadar' && sequence.hideRadar === true;
+      }
+    };
     const checks = document.createElement('div');
     checks.className = 'setting-checks stretch';
     if (!bulk && areaFields.some(field => field.inherit)) {
@@ -1410,6 +1424,14 @@ function sequenceOptions(sequence, bulk = false) {
     }
     for (const field of areaFields) {
       const { key, min, max, step, values, checkbox, inherit, color } = field;
+      if (field.radar && !radarSettings) {
+        radarSettings = document.createElement('fieldset');
+        radarSettings.className = 'radar-settings field-grid stretch';
+        const legend = document.createElement('legend');
+        legend.textContent = 'Native player HUD radar';
+        radarSettings.append(legend);
+        panel.append(radarSettings);
+      }
       if (key === 'skybox') {
         const label = document.createElement('label');
         label.className = 'stretch';
@@ -1458,9 +1480,15 @@ function sequenceOptions(sequence, bulk = false) {
           else if (threeStates) sequence[key] = sequence[key] === undefined;
           else sequence[key] = input.checked;
           update();
+          if (key === 'hideRadar') updateRadarSettings();
         };
         label.className = 'check';
         label.append(input, field.label);
+        if (field.radar) {
+          input.dataset.key = key;
+          radarSettings.append(label);
+          continue;
+        }
         if (!checks.parentElement) panel.append(checks);
         checks.append(label);
         continue;
@@ -1507,6 +1535,7 @@ function sequenceOptions(sequence, bulk = false) {
         if (!input.value) delete sequence[key];
         else if (key === 'frameSampling' || input.type === 'number') sequence[key] = Number(input.value);
         else sequence[key] = input.value.trim();
+        if (key === 'hudMode') updateRadarSettings();
       };
       label.append(input);
       if (color) {
@@ -1528,7 +1557,7 @@ function sequenceOptions(sequence, bulk = false) {
         };
         control.append(label, picker);
         panel.append(control);
-      } else panel.append(label);
+      } else (field.radar ? radarSettings : panel).append(label);
       if (key === 'hudMode' && (!nativeHud.available || nativeHud.warning)) {
         const hint = document.createElement('small');
         hint.className = 'stretch';
@@ -1536,6 +1565,7 @@ function sequenceOptions(sequence, bulk = false) {
         panel.append(hint);
       }
     }
+    if (radarSettings) updateRadarSettings();
     nav.append(button);
     options.append(panel);
   }
@@ -1555,6 +1585,15 @@ $('editGroup').onclick = async () => {
     $('deletePreset').disabled = !chosen;
   };
   const showDraft = () => $('groupOptions').replaceChildren(sequenceOptions(draft, true));
+  const activeSettings = () => {
+    const settings = { ...draft };
+    for (const field of clipFields) {
+      if (field.radar && (draft.hudMode !== 'native' || (draft.hideRadar && field.key !== 'hideRadar'))) {
+        delete settings[field.key];
+      }
+    }
+    return settings;
+  };
   scope.replaceChildren();
   option(scope, '', 'All clips');
   if (selectedClips.size) {
@@ -1573,12 +1612,13 @@ $('editGroup').onclick = async () => {
   };
   $('savePreset').onclick = async () => {
     const name = $('presetName').value.trim();
-    if (!name || !Object.keys(draft).length || !validClipFields($('groupOptions'))) {
+    const settings = activeSettings();
+    if (!name || !Object.keys(settings).length || !validClipFields($('groupOptions'))) {
       $('groupError').textContent = 'Enter a preset name and at least one valid setting.';
       return;
     }
     try {
-      presets = new Map((await post('/api/clip-presets', { name, settings: draft })).presets);
+      presets = new Map((await post('/api/clip-presets', { name, settings })).presets);
       renderPresetChoices(name);
       $('groupError').textContent = 'Preset saved.';
     } catch (error) { $('groupError').textContent = error.message; }
@@ -1595,9 +1635,10 @@ $('editGroup').onclick = async () => {
       $('groupError').textContent = 'Check the capture setting ranges.';
       return;
     }
+    const settings = activeSettings();
     for (const clip of sequences) {
       if (!scope.value || (scope.value === '$selected' ? selectedClips.has(clip) : 'group:' + clipGroup(clip) === scope.value)) {
-        Object.assign(clip, draft);
+        Object.assign(clip, settings);
         if (clip.utilityTrails) clip.utilityXray = true;
       }
     }
