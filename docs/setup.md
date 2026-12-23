@@ -9,6 +9,12 @@ Cinematics runs on Windows x64 with Node.js 24 or newer. [Node.js downloads](htt
 
 For local demo import and clip planning, `npm.cmd install` is sufficient. CS2 supplies the installed replay library and map overviews. Capture requires CS2 and HLAE. MP4 capture, input overlays, and the Cinematic editor also use FFmpeg.
 
+## Download demos
+
+Run setup once to install [boiler-writter](https://github.com/akiver/boiler-writter/releases/tag/v1.7.0). Sign in to the Steam desktop client, close CS2, then choose **Demo manager → Valve demos → Refresh matches**. Steam may briefly show CS2 as running. Cinematics looks up player names and avatars on Steam Community.
+
+Select a match, then **Download demo → Import demo**. The replay and its `.dem.info` file go into CS2’s `game/csgo/replays` folder. Existing downloads can be imported immediately. If a recording has expired, check **Demo manager** for a local copy.
+
 ## Use an existing tool installation
 
 Open **Settings** to check or override detected paths. Restart Cinematics to apply changes. Environment variables take precedence over paths saved in Settings.

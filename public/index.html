@@ -44,7 +44,6 @@
   small, .muted { color: var(--muted) }
   nav { display: flex; gap: 4px; flex-wrap: wrap }
   nav button { background: transparent; border-color: transparent; color: var(--muted) }
-  nav button[aria-current=page] { background: var(--selected); color: var(--ink); border-color: var(--border) }
   main { flex: 1; padding-block: 24px 40px }
   .workspace { display: grid; grid-template-columns: clamp(220px, 21%, 264px) minmax(0, 1fr); gap: 16px; align-items: start }
   .library, .screen { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0 }
@@ -94,9 +93,10 @@
   input:focus-visible, select:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
   input[type=number] { width: 105px }
   button { border: 1px solid transparent; background: var(--accent); color: #101010; padding: 6px 14px; font-weight: 600; cursor: pointer }
-  button.secondary:enabled:hover, nav button:enabled:hover { border-color: var(--muted); color: var(--ink) }
+  :is(button.secondary, nav button):enabled:hover:not([aria-current=page], [aria-pressed=true]) { border-color: var(--muted); color: var(--ink) }
   button:enabled:hover:not(.secondary, .overlay-key, nav button) { background: var(--accent-active) }
   label:has(input[type=checkbox]), label:has(input[type=radio]) { cursor: pointer }
+  :root[data-theme=light] button[aria-current=page],
   :root[data-theme=light] :is(.roster button, .setting-nav button, .cine-controls button, .cine-ruler button)[aria-pressed=true],
   :root[data-theme=light] :is(.round-heading th, .card strong) { color: #505600 }
   :root[data-theme=light] .ct { color: #195389 }
@@ -138,7 +138,6 @@
   .event-row td:last-child { text-align: right; white-space: nowrap }
   .event-row:hover, .clip-row:hover { background: var(--raised) }
   .library select { width: 100%; min-width: 0 }
-  .library button[aria-current=page] { border-color: var(--accent) }
   #demoCards { display: grid; grid-auto-rows: max-content; gap: 8px; max-height: min(42vh, 380px); overflow-y: auto; padding: 4px }
   #demoCards button { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; text-align: left; padding: 8px }
   #demoCards button[aria-current=true] { background: var(--selected); border-color: var(--accent) }
@@ -151,6 +150,50 @@
   #demoCards .demo-preview { width: 100%; height: 80px; aspect-ratio: auto }
   .demo-preview img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0 }
   .demo-preview img[data-ready] { opacity: 1 }
+  #localDemosPanel, #downloads { gap: 14px }
+  #matchStatus:empty, #matchMeta:empty { display: none }
+  #matchBrowser { display: grid; grid-template-columns: 276px minmax(0, 1fr); align-items: start; gap: 14px }
+  #matchList { display: grid; gap: 8px; max-height: 700px; overflow: auto; padding: 3px }
+  #matchList button { display: grid; grid-template-columns: auto 1fr; text-align: left; gap: 4px 10px; padding: 9px; align-items: center }
+  #matchList button[aria-current=true] { border-color: var(--accent); background: var(--selected) }
+  #matchList .demo-preview { grid-row: span 3 }
+  #matchList small { font-size: 12px; font-weight: 400 }
+  #matchList .victory { color: #79d5aa }
+  #matchList .defeat { color: #fc9789 }
+  :root[data-theme=light] #matchList .victory { color: #116244 }
+  :root[data-theme=light] #matchList .defeat { color: #993321 }
+  #matchBoard { overflow-x: auto }
+  #matchBoard table { font-size: 13px; font-variant-numeric: tabular-nums }
+  #matchBoard table + table { margin-top: 16px }
+  #matchBoard :is(td,th) { padding: 6px; white-space: nowrap }
+  #matchBoard :is(td,th):not(:first-child) { text-align: right; width: 8% }
+  #matchBoard tr[aria-selected] { cursor: pointer }
+  #matchBoard tr[aria-selected]:hover { background: var(--raised) }
+  #matchBoard tr[aria-selected=true] { background: var(--selected) }
+  #matchBoard tr[aria-selected=true]:hover { background: color-mix(in srgb, var(--selected), var(--accent) 8%) }
+  #matchBoard tr:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px }
+  #matchBoard .avatar { display: inline-grid; place-items: center; vertical-align: middle; margin-right: 8px; width: 24px; height: 24px; background: var(--raised); color: var(--muted); border-radius: 4px; overflow: hidden }
+  #matchBoard a { display: inline-flex; align-items: center; vertical-align: middle; color: inherit; font-weight: 600; text-decoration: none }
+  #matchBoard a:hover { text-decoration: underline }
+  #roundStats { margin-top: 6px; --kill: #79d5aa; --death: #fc9789; --mvp: #ffce62 }
+  :root[data-theme=light] #roundStats { --kill: #187659; --death: #ae382e; --mvp: #946000 }
+  #roundStats strong { overflow-wrap: anywhere; font-size: 13px }
+  #roundStats small { display: flex; align-items: center; gap: 5px }
+  #roundStats small b { margin-left: 8px }
+  .round-chart { display: flex; overflow-x: auto; gap: 2px; padding-top: 8px }
+  .round-chart > div { flex: 1 0 17px; display: grid; grid-template-rows: 76px 22px auto; text-align: center; font-size: 11px; color: var(--muted) }
+  .round-chart .half { border-left: 1px dashed var(--border); padding-left: 3px; margin-left: 3px }
+  .round-chart span { display: flex; flex-direction: column; gap: 2px; align-items: center; justify-content: end; padding-bottom: 4px; border-bottom: 1px solid var(--border) }
+  .round-chart i, #roundStats small i { width: min(65%, 20px); height: 9px; background: var(--kill); border-radius: 2px }
+  #roundStats small i { width: 13px }
+  #roundStats .mvp { color: var(--mvp); font-size: 14px; line-height: 16px }
+  #roundStats .death { color: var(--death); font-size: 17px; line-height: 20px }
+  #transfer progress { flex: 1; min-width: 0; accent-color: var(--accent) }
+  @container app (max-width: 1050px) {
+    #matchBrowser { grid-template-columns: minmax(0, 1fr) }
+    #matchList { display: flex; overflow-x: auto }
+    #matchList button { flex: 0 0 250px }
+  }
   #demoStatus:empty { display: none }
   .demo-list { margin: 0; padding: 0; list-style: none }
   .demo-list > li { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; border-top: 1px solid var(--line); padding: 10px 0 }
@@ -230,7 +273,7 @@
   .timeline-scale { margin-left: 98px }
   .roster { display: flex; gap: 6px; flex-wrap: wrap }
   .roster button { min-height: 34px; font-size: 12px; background: var(--inset) }
-  .roster button[aria-pressed=true], .setting-nav button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); background: var(--selected) }
+  button[aria-current=page], .roster button[aria-pressed=true], .setting-nav button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); background: var(--selected) }
   .player-strip { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 8px; background: var(--inset) }
   .event-row[aria-selected=true], .clip-row[aria-selected=true] { background: var(--selected) }
   .event-row button { min-height: 28px; padding: 3px 7px; font-size: 12px }
@@ -408,28 +451,68 @@
     </aside>
 
     <div class="screen" id="demoManager">
-      <section class="stack">
-        <div class="row actions"><h2>Demo importer</h2><button id="importDemo">Import from file</button></div>
-        <input id="demoFile" type="file" accept=".dem" hidden>
-        <details>
-          <summary>Use a file path</summary>
-          <form id="openDemoPath" class="row">
-            <label>CS2 demo path<input id="demoPath" placeholder="C:\path\to\match.dem" autocomplete="off" required></label>
-            <button class="secondary" type="submit">Load demo</button>
-          </form>
-        </details>
-        <small id="demoStatus" role="status"></small>
-      </section>
-      <section class="stack">
-        <div class="row actions"><h3>Loaded demos</h3><small id="loadedDemoCount"></small></div>
-        <ul id="loadedDemos" class="demo-list" aria-label="Loaded demos" tabindex="-1"></ul>
-        <small id="emptyLoadedDemos">Choose a local CS2 demo below or import a .dem file.</small>
-      </section>
-      <section class="stack">
-        <div class="row actions"><h3>Local CS2 demos</h3><button id="refreshDemos" class="secondary">Refresh</button></div>
-        <ul id="localDemos" class="demo-list" aria-label="Local CS2 demos" tabindex="-1"></ul>
-        <small id="emptyLocalDemos">No demos found in the CS2 installation.</small>
-      </section>
+      <div class="row actions">
+        <h2>Demo manager</h2>
+        <div class="roster" role="group" aria-label="Demo source">
+          <button id="localTab" class="secondary" aria-controls="localDemosPanel" aria-pressed="true">Local demos</button>
+          <button id="valveTab" class="secondary" aria-controls="downloads" aria-pressed="false">Valve demos</button>
+        </div>
+      </div>
+      <small id="demoStatus" role="status"></small>
+      <div class="stack" id="localDemosPanel">
+        <section class="stack">
+          <div class="row actions"><h2>Demo importer</h2><button id="importDemo">Import from file</button></div>
+          <input id="demoFile" type="file" accept=".dem" hidden>
+          <details>
+            <summary>Use a file path</summary>
+            <form id="openDemoPath" class="row">
+              <label>CS2 demo path<input id="demoPath" placeholder="C:\path\to\match.dem" autocomplete="off" required></label>
+              <button class="secondary" type="submit">Load demo</button>
+            </form>
+          </details>
+        </section>
+        <section class="stack">
+          <div class="row actions"><h3>Loaded demos</h3><small id="loadedDemoCount"></small></div>
+          <ul id="loadedDemos" class="demo-list" aria-label="Loaded demos" tabindex="-1"></ul>
+          <small id="emptyLoadedDemos">Choose a local CS2 demo below or import a .dem file.</small>
+        </section>
+        <section class="stack">
+          <div class="row actions"><h3>Local CS2 demos</h3><button id="refreshDemos" class="secondary">Refresh</button></div>
+          <ul id="localDemos" class="demo-list" aria-label="Local CS2 demos" tabindex="-1"></ul>
+          <small id="emptyLocalDemos">No demos found in the CS2 installation.</small>
+        </section>
+      </div>
+      <div class="stack" id="downloads" hidden>
+        <section class="stack">
+          <div class="row actions">
+            <small>Sign in to Steam and close CS2. Steam may briefly show CS2 as running.</small>
+            <div class="row"><button id="replayFolder" class="secondary">Open replay folder</button><button id="refreshValve">Refresh matches</button></div>
+          </div>
+          <small id="matchStatus" role="status"></small>
+        </section>
+        <div id="matchBrowser" hidden>
+          <div id="matchList" aria-label="Valve demos" role="group"></div>
+          <section class="stack">
+            <div class="row actions"><h3 id="matchTitle"></h3>
+              <div class="row">
+                <button id="downloadDemo">Download demo</button>
+                <button id="showReplay" class="secondary">Show in folder</button>
+                <button id="importReplay">Import demo</button>
+              </div>
+            </div>
+            <small id="matchMeta"></small>
+            <div id="transfer" class="row actions" hidden><progress aria-label="Downloading demo"></progress><small></small><button class="secondary">Cancel</button></div>
+            <div id="matchBoard"></div>
+            <div id="roundStats">
+              <div class="row actions">
+                <strong id="roundPlayer"></strong>
+                <small><i></i> Kill <b class="death">×</b> Death <b class="mvp">★</b> MVP</small>
+              </div>
+              <div class="round-chart" id="roundChart" role="list" aria-label="Round performance"></div>
+            </div>
+          </section>
+        </div>
+      </div>
     </div>
     <div class="screen" id="players" hidden>
       <section class="stack">
@@ -1787,7 +1870,7 @@ function demoStatus(text) {
 async function changeDemo(status, task) {
   if (demoBusy) return;
   demoBusy = true;
-  const controls = [...document.querySelectorAll('#demoManager button:not(:disabled), #demoCards button:not(:disabled), #load:not(:disabled)')];
+  const controls = [...document.querySelectorAll('#localDemosPanel button:not(:disabled), #importReplay, #demoCards button:not(:disabled), #load:not(:disabled)')];
   const focus = document.activeElement;
   const list = focus.closest('.demo-list, #demoCards');
   for (const control of controls) control.disabled = true;
@@ -3130,4 +3213,5 @@ setInterval(() => {
   if (!$('cinematicScreen').hidden || cineIsOpen(liveCinematic) || cinematicBusy()) readCinematicState();
 }, 350);
 </script>
+<script src="/downloads.js"></script>
 </html>

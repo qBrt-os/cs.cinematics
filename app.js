@@ -2,6 +2,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
+const { once } = require('node:events');
 const { pipeline } = require('node:stream/promises');
 const { randomUUID } = require('node:crypto');
 const { WebSocket, WebSocketServer } = require('ws');
@@ -9,6 +10,7 @@ const { renderClips, renderOverlay, configureGraphicsSession, cinematicSession, 
   depthOfFieldPresets, nativeHudStatus, checkNativeHud, videoCodecs } = require('./src/render');
 const { analyzeDemo, demoDuration, planClips, positionsAt, radarReplay } = require('./src/demo');
 const { createDemoLibrary } = require('./src/demo-library');
+const { recentMatches, steamProfiles, downloadReplay } = require('./src/match-download');
 const { createMapReader } = require('./src/maps');
 const { ffmpegOptions, cs2LaunchOptions, validAppearance, appearanceKeys } = require('./src/capture-options');
 const { listSkyboxes, skyboxPreview, installSkybox } = require('./src/skyboxes');
@@ -32,6 +34,9 @@ let activeRender;
 let queuePaused = false;
 let cinematic;
 let graphics;
+let readingMatches = false;
+let valveMatches = new Map();
+const downloads = new Set();
 
 const graphicsBusy = () => ['Starting', 'Running'].includes(graphics?.status);
 
@@ -382,6 +387,7 @@ async function runRender(job, signal) {
 }
 
 function startJobs(jobs, batch = false) {
+  if (readingMatches) throw new Error('Wait for Steam match history to finish loading.');
   if (activeRender) throw new Error('A capture is already running');
   if (cinematic?.controller) throw new Error('Close the Cinematic session before starting the render queue.');
   if (graphicsBusy()) throw new Error('Close CS2’s graphics editor before starting the render queue.');
@@ -412,6 +418,14 @@ function startJobs(jobs, batch = false) {
   })().catch(console.error);
 }
 
+async function openInExplorer(target) {
+  const entry = fs.statSync(target, { throwIfNoEntry: false });
+  if (!entry) throw new Error('File or folder no longer exists. Refresh the list and try again.');
+  // Keep /select, outside the quotes Node adds to paths containing spaces.
+  const args = entry.isDirectory() ? [target] : ['/select,', target];
+  await once(execFile('explorer.exe', args), 'spawn');
+}
+
 function json(res, status, value) {
   const body = JSON.stringify(value);
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8',
@@ -431,13 +445,62 @@ async function request(req, res) {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': html.length });
       return res.end(html);
     }
-    if (req.method === 'GET' && ['/input-overlay.js', '/radar-camera.js'].includes(url.pathname)) {
+    if (req.method === 'GET' && ['/input-overlay.js', '/radar-camera.js', '/downloads.js'].includes(url.pathname)) {
       const script = fs.readFileSync(path.join(__dirname, 'public', path.basename(url.pathname)));
       res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Content-Length': script.length });
       return res.end(script);
     }
     if (req.method === 'GET' && url.pathname === '/api/demos') {
       return json(res, 200, { ...demoLibrary.list(), nativeHud: nativeHudStatus() });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/matches/valve') {
+      await bodyJson(req, 1024);
+      if (readingMatches || activeRender || cinematic?.controller || graphicsBusy()) throw new Error('A CS2 session is already in use.');
+      readingMatches = true;
+      try {
+        valveMatches = await recentMatches();
+        const matches = [...valveMatches.values()].map(({ info, url, ...match }) => {
+          const file = match.file && path.join(replayDir, match.file);
+          return { ...match, path: file && fs.existsSync(file) ? file : null };
+        });
+        return json(res, 200, { matches });
+      } finally { readingMatches = false; }
+    }
+    if (req.method === 'POST' && url.pathname === '/api/matches/folder') {
+      const { id } = await bodyJson(req, 1024);
+      const file = valveMatches.get(id)?.file;
+      if (id && !file) throw new Error('Refresh match history first.');
+      if (!file) fs.mkdirSync(replayDir, { recursive: true });
+      await openInExplorer(file ? path.join(replayDir, file) : replayDir);
+      return json(res, 200, {});
+    }
+    if (req.method === 'POST' && ['/api/matches/profiles', '/api/matches/download'].includes(url.pathname)) {
+      const { id } = await bodyJson(req, 1024);
+      const match = valveMatches.get(id);
+      if (!match) throw new Error('Refresh Valve matches and select a match.');
+      if (url.pathname === '/api/matches/profiles') return json(res, 200, await steamProfiles(match.players));
+      if (downloads.has(id)) throw new Error('This download is already running.');
+      downloads.add(id);
+      const controller = new AbortController();
+      res.on('close', () => controller.abort());
+      res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store' });
+      const send = data => res.write(JSON.stringify(data) + '\n');
+      let nextUpdate = 0;
+      try {
+        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(600000)]);
+        const file = await downloadReplay(match, replayDir, signal, (bytes, total) => {
+          if (Date.now() < nextUpdate) return;
+          nextUpdate = Date.now() + 200;
+          send({ bytes, total });
+        });
+        send({ path: file });
+      } catch (error) {
+        if (!res.destroyed) send({ error: error.message });
+      } finally {
+        downloads.delete(id);
+        res.end();
+      }
+      return;
     }
     if (req.method === 'POST' && url.pathname === '/api/demos') {
       const { path: file } = await bodyJson(req, 16_384);
@@ -548,7 +611,7 @@ async function request(req, res) {
     }
     if (req.method === 'POST' && url.pathname === '/api/graphics-configure') {
       const { name, edit = false } = await bodyJson(req);
-      if (activeRender || cinematic?.controller || graphicsBusy()) throw new Error('A CS2 session is already in use.');
+      if (readingMatches || activeRender || cinematic?.controller || graphicsBusy()) throw new Error('A CS2 session is already in use.');
       if (!validGraphicsName(name) || typeof edit !== 'boolean') throw new Error('Enter a config name of up to 40 characters.');
       const configs = readGraphicsConfigs(graphicsFile);
       if (edit && !configs.has(name)) throw new Error('Capture graphics config not found.');
@@ -582,7 +645,7 @@ async function request(req, res) {
     }
     if (req.method === 'POST' && url.pathname === '/api/cinematic-start') {
       const input = await bodyJson(req);
-      if (activeRender || cinematic?.controller || graphicsBusy()) throw new Error('A CS2 session is already in use.');
+      if (readingMatches || activeRender || cinematic?.controller || graphicsBusy()) throw new Error('A CS2 session is already in use.');
       const demo = validDemo(input.demo);
       const durationTicks = demoDuration(demo, fs.statSync(demo).size) ?? 2147483647;
       const settings = validRenderSettings({ ...input, quality: 18 });
@@ -643,7 +706,7 @@ async function request(req, res) {
       const folder = id === 'cinematic' ? cinematic?.folder :
         typeof id === 'string' && jobId.test(id) ? path.join(renderDir, id) : undefined;
       if (!folder || !fs.statSync(folder, { throwIfNoEntry: false })?.isDirectory()) throw new Error('Output folder not found.');
-      if (output === undefined) execFile('explorer.exe', [folder], () => {});
+      if (output === undefined) await openInExplorer(folder);
       else {
         const job = getRenderJobs().find(job => job.id === id);
         const file = Number.isInteger(output) && job?.outputs[output];
@@ -653,7 +716,7 @@ async function request(req, res) {
         if (!relative || relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) {
           throw new Error('Output is outside the render folder.');
         }
-        execFile('explorer.exe', [fs.statSync(target).isDirectory() ? target : '/select,' + target], () => {});
+        await openInExplorer(target);
       }
       return json(res, 200, {});
     }

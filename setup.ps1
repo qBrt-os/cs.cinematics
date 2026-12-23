@@ -49,6 +49,7 @@ $toolsDir = Join-Path $PSScriptRoot '.tools'
 $stock = Join-Path $toolsDir 'hlae-2.193.2'
 $pov = Join-Path $toolsDir 'hlae-pov-2.193.2'
 $ffmpeg = Join-Path $toolsDir 'ffmpeg'
+$boiler = Join-Path $toolsDir 'boiler-writter-1.7.0'
 $povHook = Join-Path $pov 'x64\AfxHookSource2.dll'
 $povHookHash = '6c62555f26d7158bff334be7a977dbc4966ce6f500ef210bd08951c4696d937a'
 $staging = $null
@@ -66,6 +67,15 @@ try {
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     $stagingPath = Join-Path $toolsDir ('.setup-' + [guid]::NewGuid().ToString('N'))
     $staging = (New-Item -ItemType Directory -Path $stagingPath).FullName
+
+    if (!(Test-Path -LiteralPath (Join-Path $boiler 'boiler-writter.exe')) -or
+        !(Test-Path -LiteralPath (Join-Path $boiler 'steam_api64.dll')) -or
+        !(Test-Path -LiteralPath (Join-Path $boiler 'steam_appid.txt'))) {
+        $helper = Join-Path $staging 'boiler'
+        Expand-VerifiedArchive 'https://github.com/akiver/boiler-writter/releases/download/v1.7.0/boiler-writter-win-1.7.0.zip' `
+            'eda6ce361215c4c0427332e55811ffd621755b264ae7df0f5385ef5916331141' $helper
+        Install-ToolFolder (Join-Path $helper 'bin') $boiler
+    }
 
     if (!(Test-Hlae $stock)) {
         $stagedStock = Join-Path $staging 'stock'
