@@ -17,6 +17,7 @@ Close any existing CS2 session before starting a capture. Add your clips to the 
 The queue shows the measured size of saved exports and the available space on the render drive.
 
 - **Output** can be MP4 or an image sequence. A separate EXR depth layer is optional.
+- **Quality** defaults to High (18). Lower numbers preserve more detail. All encoders use the same preset numbers, but results vary. **Custom** accepts 0–51 for H.264, 0–255 for NVIDIA AV1 and 1–255 for AMD AV1. Separate H.264 overlays use High (18) when the video value exceeds 51 unless you set their own quality.
 - **Force 16:9** sets the MP4 display aspect ratio in Video generator or Cinematic session settings. Players that honor this metadata stretch narrower footage and squeeze wider footage to 16:9. The encoded resolution stays the same. Image sequences and separate input overlays keep their original proportions.
 - **Concatenate clips** writes an additional joined MP4 and joined input overlay when enabled.
 - **Configure overlay** starts with square WASD keys, a mouse icon and a velocity graph. Keys have white borders and labels, transparent idle fills and red pressed fills. Drag keys or enter their column and row. **Reset appearance** restores the default styling while preserving visible elements, placement and export settings.
@@ -26,7 +27,7 @@ The queue shows the measured size of saved exports and the available space on th
 - **Queue overlay only** exports a separate green-screen MP4 cropped to the enabled keys and graph, including keys that only appear when pressed. To include it with a video render, enable **Export alongside the clip**. Increase **Key width** for a larger output or lower the overlay **Quality (CRF)** value to preserve more detail. The demo must contain input samples.
 - **Keep intermediate files** retains raw captures, separate audio, and diagnostics. Failed or stopped jobs preserve working files.
 - **Advanced render settings** includes TrueView, audio bitrate, FFmpeg encoder options such as `-g 120 -bf 2`, and CS2 launch flags such as `-nojoy -noborder`. TrueView depends on the demo data and game build. [Valve's TrueView notes](https://www.counter-strike.net/newsentry/578276333072678914)
-- **AV1 · AMD** requires AMD AV1 support in both the GPU and FFmpeg. cs.cinematics checks the encoder before capture.
+- **Video encoder** under Advanced render settings offers H.264 on CPU, AMD or NVIDIA and AV1 on AMD or NVIDIA. NVIDIA uses NVENC with preset P5 and constant QP. Before launching CS2, cs.cinematics tests the selected NVIDIA or AMD AV1 encoder with a sample frame. If your GPU lacks support, choose **H.264 · CPU**.
 
 Failed MP4 attempts report the failing stage and keep FFmpeg's log if the encoder started.
 

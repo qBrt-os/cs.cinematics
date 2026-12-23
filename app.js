@@ -212,7 +212,7 @@ function validRenderSettings(settings) {
     trueView, ffmpegArgs = '', launchArgs = '', audioBitrate = 256, graphicsProfile = '' } = settings || {};
   if (![width, height, fps, quality, warmup].every(Number.isInteger) || width % 2 || height % 2 ||
       width < 640 || width > 7680 || height < 360 || height > 4320 || fps < 24 || fps > 240 ||
-      quality < 0 || quality > 51 || warmup < 0 || warmup > 8192 ||
+      quality < 0 || quality > (videoCodecs.get(encoder) === 'av1' ? 255 : 51) || warmup < 0 || warmup > 8192 ||
       !videoCodecs.has(encoder) || !['aac', 'libmp3lame'].includes(audioCodec) ||
       !['video', 'frames'].includes(output) ||
       (trueView !== undefined && ![0, 1, 2].includes(trueView)) ||

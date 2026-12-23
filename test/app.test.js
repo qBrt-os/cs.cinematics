@@ -310,6 +310,8 @@ test('uses the configured FFmpeg path and keeps sampling distinct from output FP
   assert(video.includes('mirv_streams record startMovieWav 0'));
   const av1 = captureCommands(...args, { ...settings, encoder: 'av1_amf', quality: 14 });
   assert(av1.some(command => command.includes('-c:v av1_amf -usage transcoding -quality quality -rc cqp -qp_i 14 -qp_p 14')));
+  const custom = captureCommands(...args, { ...settings, encoder: 'av1_amf', quality: 80 });
+  assert(custom.some(command => command.includes('-qp_i 80 -qp_p 80')));
   const highest = captureCommands(...args, { ...settings, encoder: 'av1_amf', quality: 0 });
   assert(highest.some(command => command.includes('-rc cqp -qp_i 1 -qp_p 1 ')));
   const frames = captureCommands(...args, { ...settings, output: 'frames' });
@@ -319,6 +321,17 @@ test('uses the configured FFmpeg path and keeps sampling distinct from output FP
   assert(withDepth.includes('mirv_streams edit cinematicsdepth captureType depthF'));
   assert(withDepth.includes('mirv_streams settings edit cinematicsdepthsampling settings afxClassic'));
   assert(withDepth.includes('mirv_streams settings edit cinematicsdepthsampling fps 60'));
+});
+
+test('NVIDIA capture passes preset and custom quality directly to NVENC', () => {
+  for (const [encoder, quality] of [['h264_nvenc', 14], ['av1_nvenc', 80]]) {
+    const commands = captureCommands(null, path.resolve('take'), path.resolve('capture.mp4'), {},
+      { fps: 60, encoder, quality, embedOverlay: true });
+    const command = commands.find(item => item.includes('add ffmpegEx'));
+    assert.ok(command.includes(`-c:v ${encoder} -preset p5 -rc constqp -qp ${quality} `));
+    assert.ok(command.includes('embedded.filter'));
+    assert.ok(!command.includes('-qp_i'));
+  }
 });
 
 test('AV1 overlay capture keeps full render paths out of the CS2 encoder command', () => {

@@ -15,7 +15,10 @@ const localHlae = path.join(__dirname, '..', '.tools', 'hlae-2.193.2', 'HLAE.exe
 const povHlae = path.join(__dirname, '..', '.tools', 'hlae-pov-2.193.2', 'HLAE.exe');
 const source2Hook = launcher => path.join(path.dirname(launcher), 'x64', 'AfxHookSource2.dll');
 const ffprobe = path.join(path.dirname(ffmpeg), 'ffprobe.exe');
-const videoCodecs = new Map([['libx264', 'h264'], ['h264_amf', 'h264'], ['av1_amf', 'av1']]);
+const videoCodecs = new Map([
+  ['libx264', 'h264'], ['h264_amf', 'h264'], ['av1_amf', 'av1'],
+  ['h264_nvenc', 'h264'], ['av1_nvenc', 'av1'],
+]);
 const povBuild = '27459479';
 const povHookHash = '6c62555f26d7158bff334be7a977dbc4966ce6f500ef210bd08951c4696d937a';
 
@@ -345,6 +348,9 @@ async function finalizeCinematicTake(folder, index, settings) {
 function videoEncoderArgs(encoder, quality) {
   const codec = ['-c:v', encoder];
   if (encoder === 'libx264') return [...codec, '-preset', 'ultrafast', '-crf', String(quality)];
+  if (encoder === 'h264_nvenc' || encoder === 'av1_nvenc') {
+    return [...codec, '-preset', 'p5', '-rc', 'constqp', '-qp', String(quality)];
+  }
   if (encoder === 'h264_amf') return [...codec, '-usage', 'transcoding', '-rc', 'cqp',
     '-qp_i', String(quality), '-qp_p', String(quality), '-qp_b', String(quality)];
   // On the tested AMF driver, zero behaves like an automatic setting. Use one for maximum quality.
@@ -426,8 +432,10 @@ async function* renderClips(demo, attempts, settings, folder, signal, progress) 
   for (const file of [cs2, launcher, source2Hook(launcher), ...(frames ? [] : [ffmpeg, ffprobe])]) {
     if (!(await fs.stat(file).catch(() => null))?.isFile()) throw new Error(`Missing capture tool: ${file}`);
   }
-  if (!frames && settings.encoder === 'av1_amf') {
-    progress(0, 'Checking AMD AV1 encoder');
+  const nvidia = settings.encoder?.endsWith('_nvenc');
+  if (!frames && (nvidia || settings.encoder === 'av1_amf')) {
+    const name = (nvidia ? 'NVIDIA ' : 'AMD ') + (videoCodecs.get(settings.encoder) === 'av1' ? 'AV1' : 'H.264');
+    progress(0, `Checking ${name} encoder`);
     try {
       await run(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-nostdin', '-f', 'lavfi', '-i',
         `testsrc2=size=${settings.width}x${settings.height}:rate=${settings.fps}`, '-frames:v', '1',
@@ -435,7 +443,7 @@ async function* renderClips(demo, attempts, settings, folder, signal, progress) 
         { signal, timeout: 15000 });
     } catch (error) {
       signal.throwIfAborted();
-      throw new Error(`AMD AV1 could not initialize. Check your AMD driver and FFmpeg build, or use an H.264 encoder. ${error.message}`);
+      throw new Error(`${name} could not initialize. Check GPU support, drivers and FFmpeg, or select H.264 · CPU. ${error.message}`);
     }
   }
   if (!frames) await configureHlaeFfmpeg(launcher);
@@ -769,7 +777,7 @@ async function renderOverlay(demo, sequence, settings, folder, signal) {
   const temp = path.join(folder, 'input-overlay.partial.mp4');
   await run(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-nostdin', '-n', '-f', 'lavfi', '-i',
     `color=c=0x00ff00:s=${width}x${height}:r=${fps}`, '-vf', 'ass=overlay.ass', '-frames:v', String(frameCount),
-    '-c:v', 'libx264', '-preset', 'fast', '-crf', String(style.quality ?? settings.quality), '-pix_fmt', 'yuv420p',
+    '-c:v', 'libx264', '-preset', 'fast', '-crf', String(style.quality ?? (settings.quality > 51 ? 18 : settings.quality)), '-pix_fmt', 'yuv420p',
     '-movflags', '+faststart', temp], { signal, cwd: folder, timeout: 120000 + length * 30 });
   await fs.rename(temp, target);
   return target;

@@ -561,7 +561,17 @@
       <label>Width<input id="width" type="number" min="640" max="7680" step="2" value="1920"></label>
       <label>Height<input id="height" type="number" min="360" max="4320" step="2" value="1080"></label>
       <label>Frame rate<input id="fps" type="number" min="24" max="240" value="60"></label>
-      <label>Quality (lower preserves detail)<input id="quality" type="number" min="0" max="51" value="18"></label>
+      <label title="Lower numbers preserve more detail. The same number can look different across encoders.">Quality
+        <select id="qualityPreset">
+          <option value="8">Ultra (8)</option>
+          <option value="14">Very High (14)</option>
+          <option value="18" selected>High (18)</option>
+          <option value="22">Standard (22)</option>
+          <option value="28">Low (28)</option>
+          <option value="custom">Custom</option>
+        </select>
+      </label>
+      <label id="customQuality" class="stretch" hidden><span id="qualityLabel"></span><input id="quality" type="number" min="0" max="255" value="18" required></label>
         <label class="stretch">Capture graphics<select id="graphicsProfile"><option value="">Game defaults</option></select></label>
       <label class="check"><input id="audio" type="checkbox" checked> Game audio</label>
       <label class="check"><input id="concatenate" type="checkbox"> Concatenate clips</label>
@@ -580,7 +590,13 @@
       </div>
       <section><details><summary>Advanced render settings</summary><div class="field-grid">
         <label>Output<select id="output"><option value="video">MP4 video</option><option value="frames">Image sequence</option></select></label>
-        <label>Video encoder<select id="encoder"><option value="libx264">H.264 · CPU</option><option value="h264_amf">H.264 · AMD</option><option value="av1_amf">AV1 · AMD</option></select></label>
+        <label>Video encoder<select id="encoder">
+          <option value="libx264">H.264 · CPU</option>
+          <option value="h264_amf">H.264 · AMD</option>
+          <option value="av1_amf">AV1 · AMD</option>
+          <option value="h264_nvenc">H.264 · NVIDIA</option>
+          <option value="av1_nvenc">AV1 · NVIDIA</option>
+        </select></label>
         <label>Audio codec<select id="audioCodec"><option value="aac">AAC</option><option value="libmp3lame">MP3</option></select></label>
         <label>Audio bitrate (kbps)<input id="audioBitrate" type="number" min="64" max="320" step="1" value="256"></label>
         <label>TrueView<select id="trueView"><option value="">Game default</option><option value="0">Off</option><option value="1">Matching demo builds</option><option value="2">Try on every demo</option></select></label>
@@ -2177,6 +2193,7 @@ $('add').onclick = () => {
   renderSequences();
 };
 $('save').onclick = async () => {
+  if (!$('quality').reportValidity()) return;
   try {
     const result = await post('/api/project', { demo: current.demo, sequences, settings: readRenderSettings() });
     message(`Saved ${result.saved}`);
@@ -2367,6 +2384,30 @@ function updateAspectControl() {
 }
 $('embedOverlay').onchange = $('output').onchange = updateAspectControl;
 updateAspectControl();
+function updateQualityControl(restore = false) {
+  const preset = $('qualityPreset'), value = $('quality'), encoder = $('encoder').value;
+  value.min = encoder === 'av1_amf' ? 1 : 0;
+  value.max = encoder.startsWith('av1_') ? 255 : 51;
+  if (restore) {
+    if (encoder === 'av1_amf' && value.value === '0') value.value = 1;
+    preset.value = value.value;
+    if (!preset.value) preset.value = 'custom';
+  }
+  $('customQuality').hidden = preset.value !== 'custom';
+  $('qualityLabel').textContent = `Custom ${encoder === 'libx264' ? 'CRF' : 'QP'} (${value.min}–${value.max}) · Lower preserves more detail`;
+  $('overlayQuality').placeholder = value.valueAsNumber > 51 ? 'High (18)' : 'Video setting';
+}
+$('qualityPreset').onchange = () => {
+  if ($('qualityPreset').value === 'custom') {
+    updateQualityControl();
+    $('quality').select();
+  } else {
+    $('quality').value = $('qualityPreset').value;
+    $('quality').dispatchEvent(new Event('input', { bubbles: true }));
+  }
+};
+$('encoder').onchange = $('quality').oninput = () => updateQualityControl();
+updateQualityControl(true);
 if (Array.isArray(savedPreferences.overlayKeys)) {
   for (const input of $('overlayKeys').querySelectorAll('input')) input.checked = savedPreferences.overlayKeys.includes(input.value);
   preferences.overlayKeys = selected('overlayKeys');
@@ -2465,6 +2506,7 @@ function applyRenderSettings(settings = {}) {
   for (const key of choiceSettings) if (settings[key]) $(key).value = settings[key];
   $('embedOverlay').checked = settings.embedOverlay === true;
   updateAspectControl();
+  updateQualityControl(true);
   for (const key of textSettings) $(key).value = settings[key] || '';
   $('trueView').value = settings.trueView ?? '';
   for (const input of $('overlayKeys').querySelectorAll('input')) input.checked = settings.overlayKeys?.includes(input.value) ?? false;
@@ -3185,7 +3227,7 @@ function renderJob(job, active, sessionBusy) {
   const settings = job.settings;
   const status = job.status === 'Running' && !isActive ? 'Interrupted' : job.status;
   const type = settings.overlayOnly ? 'Input overlay' : settings.output === 'frames' ? 'Image sequence' :
-    settings.encoder === 'av1_amf' ? 'AV1 video' : 'H.264 video';
+    settings.encoder?.startsWith('av1_') ? 'AV1 video' : 'H.264 video';
   const count = job.sequences.length;
   const title = job.sequences[0]?.name || type;
   const created = new Date(job.createdAt);
@@ -3360,6 +3402,7 @@ $('openGeneratorFromQueue').onclick = () => {
   document.querySelector('nav button[data-screen="generator"]').focus();
 };
 async function queue(overlayOnly) {
+  if (!$('quality').reportValidity()) return;
   try {
     const settings = { ...readRenderSettings(), overlayOnly };
     let confirmedHudBuild;
