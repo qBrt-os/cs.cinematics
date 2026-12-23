@@ -1,6 +1,6 @@
 # Setup and troubleshooting
 
-Cinematics runs on Windows x64 with Node.js 24 or newer. [Node.js downloads](https://nodejs.org/en/download)
+cs.cinematics runs on Windows x64 with Node.js 24 or newer. [Node.js downloads](https://nodejs.org/en/download)
 
 ## Install and start
 
@@ -11,13 +11,13 @@ For local demo import and clip planning, `npm.cmd install` is sufficient. CS2 su
 
 ## Download demos
 
-Run setup once to install [boiler-writter](https://github.com/akiver/boiler-writter/releases/tag/v1.7.0). Sign in to the Steam desktop client, close CS2, then choose **Demo manager → Valve demos → Refresh matches**. Steam may briefly show CS2 as running. Cinematics looks up player names and avatars on Steam Community.
+Run setup once to install [boiler-writter](https://github.com/akiver/boiler-writter/releases/tag/v1.7.0). Sign in to the Steam desktop client, close CS2, then choose **Demo manager → Valve demos → Refresh matches**. Steam may briefly show CS2 as running. cs.cinematics looks up player names and avatars on Steam Community.
 
 Select a match, then **Download demo → Import demo**. The replay and its `.dem.info` file go into CS2’s `game/csgo/replays` folder. Existing downloads can be imported immediately. If a recording has expired, check **Demo manager** for a local copy.
 
 ## Use an existing tool installation
 
-Open **Settings** to check or override detected paths. Restart Cinematics to apply changes. Environment variables take precedence over paths saved in Settings.
+Open **Settings** to check or override detected paths. Restart cs.cinematics to apply changes. Environment variables take precedence over paths saved in Settings.
 
 | Tool | Default or override |
 | --- | --- |
@@ -34,9 +34,9 @@ npm.cmd start
 
 ## Native player HUD
 
-Verified on **CS2 Steam build `27459479`** with WangChuDi prerelease 117. After updating Cinematics, close CS2 and run **Setup Cinematics.cmd** to install the pinned hook. Setup backs up the previous installation.
+Verified on **CS2 Steam build `27459479`** with WangChuDi prerelease 117. After updating cs.cinematics, close CS2 and run **Setup Cinematics.cmd** to install the pinned hook. Setup backs up the previous installation.
 
-On newer CS2 builds, Cinematics asks for confirmation when you queue a Native player HUD render. Try a short clip first. If the HUD looks wrong or CS2 crashes, use **Demo HUD** with a compatible HLAE build. If CS2 updates again before capture, refresh Cinematics and queue the job again. An unreadable build, an older build, or a missing or mismatched hook blocks Native player HUD.
+On newer CS2 builds, cs.cinematics asks for confirmation when you queue a Native player HUD render. Try a short clip first. If the HUD looks wrong or CS2 crashes, use **Demo HUD** with a compatible HLAE build. If CS2 updates again before capture, refresh cs.cinematics and queue the job again. An unreadable build, an older build, or a missing or mismatched hook blocks Native player HUD.
 
 For manual installation, copy the HLAE installation to `.tools/hlae-pov-2.193.2`. Extract the Windows x64 prerelease 117 ZIP into its `x64/` folder, replacing `AfxHookSource2.dll`. Keep the bundled notices. [WangChuDi prerelease 117](https://github.com/WangChuDi/advancedfx/releases/tag/prerelease-117-d55492019e789e957f5fac43214a763e44c20f43)
 

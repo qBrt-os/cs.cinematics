@@ -22,7 +22,7 @@ The queue shows the measured size of saved exports and the available space on th
 - **Queue overlay only** exports a separate green-screen MP4 cropped to all enabled keys, including keys that only appear when pressed. To include it with a video render, enable **Export alongside the clip**. Increase **Key width** for a larger output or lower the overlay **Quality (CRF)** value to preserve more detail. The demo must contain input samples.
 - **Keep intermediate files** retains raw captures, separate audio, and diagnostics. Failed or stopped jobs preserve working files.
 - **Advanced render settings** includes TrueView, audio bitrate, FFmpeg encoder options such as `-g 120 -bf 2`, and CS2 launch flags such as `-nojoy -noborder`. TrueView depends on the demo data and game build. [Valve's TrueView notes](https://www.counter-strike.net/newsentry/578276333072678914)
-- **AV1 · AMD** requires AMD AV1 support in both the GPU and FFmpeg. Cinematics checks the encoder before capture.
+- **AV1 · AMD** requires AMD AV1 support in both the GPU and FFmpeg. cs.cinematics checks the encoder before capture.
 
 Failed MP4 attempts report the failing stage and keep FFmpeg's log if the encoder started.
 
@@ -32,7 +32,7 @@ Failed MP4 attempts report the failing stage and keep FFmpeg's log if the encode
 2. Click **Configure in CS2**. In the separate CS2 window, open **Settings → Video → Advanced Video**, adjust the graphics, click **Apply**, and quit CS2.
 3. Select the saved config under **Capture graphics** in **Video generator** or **Cinematic**. **Game defaults** lets CS2 initialize the settings for that session.
 
-Configs are stored locally in `projects/graphics-configs.data`. Cinematics copies the selected config into an isolated CS2 session. The app’s width, height, and frame rate still control the capture. Queued jobs keep a copy of the config they were added with.
+Configs are stored locally in `projects/graphics-configs.data`. cs.cinematics copies the selected config into an isolated CS2 session. The app’s width, height, and frame rate still control the capture. Queued jobs keep a copy of the config they were added with.
 
 To delete a saved config, select it under **Settings → Capture graphics** and click **Delete config**. Queued jobs retain their saved copy.
 
@@ -42,9 +42,9 @@ To delete a saved config, select it under **Settings → Capture graphics** and 
 
 To load a CS2 config at launch, enter `+exec a.cfg` under **Advanced render settings → CS2 launch options**. Use a filename in `game/csgo/cfg` without spaces or a folder path. The config runs for the whole session, including other HUD modes. Explicit Native HUD radar settings override it for that clip. Leave fields blank or checkboxes at the dash to inherit the launch settings when editing a single clip.
 
-**Interface** controls assists, death notice duration, kill feed player filtering, and the three spectator effects. **Player X-ray** shows player outlines, **Utility X-ray** shows grenade outlines, and **Utility trails** shows grenade flight paths. **Permanent death notices** carries the feed across consecutive clips with the same filter. Cinematics can fast-forward gaps at up to 8×, then return to normal speed for the next clip.
+**Interface** controls assists, death notice duration, kill feed player filtering, and the three spectator effects. **Player X-ray** shows player outlines, **Utility X-ray** shows grenade outlines, and **Utility trails** shows grenade flight paths. **Permanent death notices** carries the feed across consecutive clips with the same filter. cs.cinematics can fast-forward gaps at up to 8×, then return to normal speed for the next clip.
 
-**Recording** can mute voice chat, radio, and music separately. Radio muting includes round-win announcements. When a following clip needs radio again, Cinematics opens a fresh CS2 session.
+**Recording** can mute voice chat, radio, and music separately. Radio muting includes round-win announcements. When a following clip needs radio again, cs.cinematics opens a fresh CS2 session.
 
 **Visual** has motion blur, FOV, and depth-of-field presets. Near depth-of-field blur works alongside a blur preset. **Environment** controls fog and sky, cloud, smoke, and X-ray colors in CS2. The skybox gallery has stock materials and in-game previews. Custom packs need compiled `.vmat_c` and `.vtex_c` files built for `materials/skybox/cinematics/PACK_NAME/` and can include a PNG preview. [HLAE sky controls](https://github.com/advancedfx/advancedfx/wiki/Source2%3Amirv_sky) · [HLAE color controls](https://github.com/advancedfx/advancedfx/wiki/Source2%3Amirv_colors)
 

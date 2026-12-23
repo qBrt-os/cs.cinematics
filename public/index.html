@@ -2,8 +2,8 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cinematics · Replay studio</title>
-<link rel="icon" href="data:,">
+<title>cs.cinematics · Replay studio</title>
+<link rel="icon" type="image/svg+xml" href="/cinematics.svg">
 <style>
   :root {
     color-scheme: dark; font: 14px/1.5 Inter, 'Segoe UI', system-ui, sans-serif;
@@ -37,7 +37,6 @@
   header { border-bottom: 1px solid var(--line) }
   .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; padding-block: 8px }
   .brand { display: flex; align-items: center; gap: 12px; white-space: nowrap }
-  .brand-mark { width: 32px; height: 32px; display: grid; place-items: center; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; font-weight: 700 }
   h1 { margin: 0; font-size: 20px; letter-spacing: -.02em }
   h2 { margin: 0 0 14px; font-size: 17px }
   h3 { margin: 0 0 12px; font-size: 15px }
@@ -408,7 +407,7 @@
 </style>
 <header>
   <div class="topbar layout">
-    <div class="brand"><span class="brand-mark" aria-hidden="true">C</span><h1>Cinematics</h1></div>
+    <div class="brand"><img src="/cinematics.svg" width="36" height="36" alt=""><h1>cs.cinematics</h1></div>
     <nav aria-label="Workspaces">
       <button type="button" data-screen="players">Players</button>
       <button type="button" data-screen="generator">Video generator</button>
@@ -729,7 +728,7 @@
           <div class="tool-field"><label for="cs2Path">CS2 executable<small id="cs2PathStatus" role="status"></small></label><input id="cs2Path"></div>
           <div class="tool-field"><label for="ffmpegPath">FFmpeg executable<small id="ffmpegPathStatus" role="status"></small></label><input id="ffmpegPath"></div>
           <div class="tool-field"><label for="hlaePath">HLAE executable<small id="hlaePathStatus" role="status"></small></label><input id="hlaePath"></div>
-          <small>Restart Cinematics after changing capture tool paths.</small>
+          <small>Restart cs.cinematics after changing capture tool paths.</small>
         </section>
         <section class="stack">
           <h3>Capture graphics</h3>
@@ -2236,7 +2235,7 @@ function applyWorkspaceSettings({ settings, paths, checks, restartRequired }) {
     node.data = settings.language === 'es' ? text.replace(text.trim(), spanish[text.trim()]) : text;
   }
   showToolChecks({ settings, paths, checks });
-  $('workspaceSettingsStatus').textContent = restartRequired ? 'Restart Cinematics to apply the new tool paths.' : '';
+  $('workspaceSettingsStatus').textContent = restartRequired ? 'Restart cs.cinematics to apply the new tool paths.' : '';
 }
 function showToolChecks({ settings, paths, checks }) {
   for (const [key, location] of Object.entries(paths)) {

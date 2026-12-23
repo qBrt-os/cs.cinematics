@@ -1,8 +1,8 @@
-# Cinematics
+# <img src="public/cinematics.svg" width="44" height="44" align="absmiddle" alt=""> cs.cinematics
 
 Browse kills and utility plays in CS2 demos and replay them on the radar. Render clips from a player’s POV or build your own shots with camera keyframes.
 
-![Cinematics walkthrough showing Demo importer, Players, Video generator, Cinematic, Render queue, and Settings](docs/walkthrough.gif)
+![cs.cinematics walkthrough showing local and Valve demos, Players, Video generator, Cinematic, Render queue, and Settings](docs/walkthrough.gif)
 
 ## Quick start
 

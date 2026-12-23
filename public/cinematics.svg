@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <rect width="128" height="128" rx="25" fill="#101012"/>
+  <g transform="rotate(16 64 72)">
+    <path fill="#a8adb4" fill-rule="evenodd" d="M7 59h114v26H7z M10 65v14h19V65z M32 65v14h19V65z M54 65v14h19V65z M76 65v14h19V65z M98 65v14h20V65z"/>
+    <path stroke="#101012" stroke-width="2.6" stroke-dasharray="3 3" d="M9 62h110M9 82h110"/>
+  </g>
+  <g transform="translate(64 64) rotate(-43)" fill="#faff69" stroke="#101012" stroke-width="2" stroke-linejoin="round">
+    <path d="M-75-7h5v1h52v12h-52v1h-5z"/>
+    <path stroke-width="1.6" d="M-67-6V6M-58-6V6M-49-6V6M-40-6V6M-31-6V6"/>
+    <path fill-rule="evenodd" d="M-20 13V-9a7 7 0 1 1 7 0v22z M-13-15a3.5 3.5 0 1 0-7 0 3.5 3.5 0 1 0 7 0" />
+    <path fill-rule="evenodd" d="M-13-9h10l2 3h2l-1-3h4l2 3h2l-1-3h4l2 3h2l-1-3h4l2 3h2l-1-3h4l2 3h2l-1-3h4l2 3h2l-1-3h14L78-4 59 6 46 10H-13z M47-3a2 2 0 0 0 0 4h7a2 2 0 0 0 0-4z"/>
+  </g>
+</svg>

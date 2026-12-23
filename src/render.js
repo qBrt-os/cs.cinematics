@@ -41,7 +41,7 @@ function nativeHudStatus(launcher = povHlae, game = cs2) {
 function checkNativeHud(confirmedBuild, status = nativeHudStatus()) {
   if (!status.available) throw new Error(status.reason);
   if (status.warning && status.build !== confirmedBuild) {
-    throw new Error(`${status.warning} Refresh Cinematics and queue the job again to confirm.`);
+    throw new Error(`${status.warning} Refresh cs.cinematics and queue the job again to confirm.`);
   }
   return status.build;
 }
