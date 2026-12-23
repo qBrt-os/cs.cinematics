@@ -206,9 +206,9 @@ async function bodyJson(req, limit = 1_000_000) {
 function readJson(file) { return JSON.parse(fs.readFileSync(file, 'utf8')); }
 
 function validRenderSettings(settings) {
-  const { width, height, fps, quality, audio, overlay = false, overlayOnly = false, warmup = 192,
+  const { width, height, fps, quality, audio, overlay = false, overlayOnly = false, embedOverlay = false, warmup = 192,
     encoder = 'libx264', audioCodec = 'aac', output = 'video',
-    overlayExtra = 'dynamic', overlayKeys = [], overlayLayout = {}, overlayStyle = {}, concatenate = false, keepIntermediate = false,
+    overlayExtra = 'dynamic', overlayKeys = [], overlayLayout = {}, overlayStyle = {}, concatenate = false, keepIntermediate = false, force16x9 = false,
     trueView, ffmpegArgs = '', launchArgs = '', audioBitrate = 256, graphicsProfile = '' } = settings || {};
   if (![width, height, fps, quality, warmup].every(Number.isInteger) || width % 2 || height % 2 ||
       width < 640 || width > 7680 || height < 360 || height > 4320 || fps < 24 || fps > 240 ||
@@ -221,13 +221,14 @@ function validRenderSettings(settings) {
       !Array.isArray(overlayKeys) || overlayKeys.some(key => !['shift', 'ctrl', 'space'].includes(key)) ||
       !inputOverlay.validLayout(overlayLayout) || !inputOverlay.validStyle(overlayStyle) ||
       (graphicsProfile !== '' && !validGraphicsName(graphicsProfile)) ||
-      [audio, overlay, overlayOnly, concatenate, keepIntermediate].some(value => typeof value !== 'boolean')) {
+      [audio, overlay, overlayOnly, embedOverlay, concatenate, keepIntermediate, force16x9].some(value => typeof value !== 'boolean')) {
     throw new Error('Invalid capture settings');
   }
   ffmpegOptions(ffmpegArgs);
   cs2LaunchOptions(launchArgs);
+  if (embedOverlay && !overlayOnly && output !== 'video') throw new Error('Embedding the input overlay requires MP4 output.');
   return { width, height, fps, quality, audio, overlay, overlayOnly, warmup, encoder, audioCodec, output,
-    overlayExtra, overlayKeys, overlayLayout, overlayStyle, concatenate, keepIntermediate, trueView, ffmpegArgs, launchArgs, audioBitrate, graphicsProfile };
+    embedOverlay: embedOverlay && !overlayOnly, overlayExtra, overlayKeys, overlayLayout, overlayStyle, concatenate, keepIntermediate, force16x9, trueView, ffmpegArgs, launchArgs, audioBitrate, graphicsProfile };
 }
 
 function checkConcatenation(sequences, settings) {
@@ -341,14 +342,17 @@ async function runRender(job, signal) {
       Object.assign(result, { status, message: '' });
       update('Running', job.message);
     };
-    if (job.settings.overlay || job.settings.overlayOnly) {
+    if (job.settings.overlay || job.settings.overlayOnly || job.settings.embedOverlay) {
       for (const [index, attempt] of attempts.entries()) {
         signal.throwIfAborted();
-        progress(index, 'Encoding input overlay');
+        progress(index, 'Preparing input overlay');
         const file = await renderOverlay(job.demo, attempt.sequence, job.settings, attempt.folder, signal);
-        overlays.push(file);
-        resultFor(index, [file], job.settings.overlayOnly ? 'Completed' : 'Overlay ready');
-        intermediateFiles.push(path.join(attempt.folder, 'overlay.ass'));
+        if (file) {
+          overlays.push(file);
+          intermediateFiles.push(path.join(attempt.folder, 'overlay.ass'));
+        }
+        if (job.settings.embedOverlay) intermediateFiles.push(path.join(attempt.folder, 'embedded.ass'), path.join(attempt.folder, 'embedded.filter'));
+        resultFor(index, file ? [file] : [], job.settings.overlayOnly ? 'Completed' : 'Overlay ready');
       }
     }
     if (!job.settings.overlayOnly) {

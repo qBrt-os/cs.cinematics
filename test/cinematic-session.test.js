@@ -34,6 +34,7 @@ test('the local Cinematic bridge validates commands, waits for acknowledgments a
   const mux = t.mock.method(render, 'finalizeCinematicTake', async (output, index, capture) => {
     assert.equal(output, folder);
     assert.equal(capture.audio, true);
+    assert.equal(capture.force16x9, true);
     if (index === 0) {
       firstTake.resolve();
       await releaseMux.promise;
@@ -67,7 +68,7 @@ test('the local Cinematic bridge validates commands, waits for acknowledgments a
 
   const player = '76561198000000000';
   const { status, body: session } = await post('cinematic-start', {
-    demo, tick: 0, width: 1280, height: 720, fps: 60, audio: true, players: [player],
+    demo, tick: 0, width: 1280, height: 720, fps: 60, audio: true, force16x9: true, players: [player],
   });
   assert.equal(status, 202, JSON.stringify(session));
   assert.equal(session.durationTicks, 200);

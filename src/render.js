@@ -4,7 +4,7 @@ const { createHash } = require('node:crypto');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { setTimeout: wait } = require('node:timers/promises');
-const { parseTicks } = require('@laihoe/demoparser2');
+const { parseTicks, parseEvent } = require('@laihoe/demoparser2');
 const { ffmpegOptions, cs2LaunchOptions, appearanceCommands } = require('./capture-options');
 const inputOverlay = require('../public/input-overlay');
 const { activeToolPaths } = require('./app-settings');
@@ -355,13 +355,17 @@ function videoEncoderArgs(encoder, quality) {
 function captureCommands(demo, raw, rawVideo, sequence, settings) {
   const { fps, quality, encoder = 'libx264', audio } = settings;
   const rate = Math.max(sequence.frameSampling || 0, fps);
-  const videoOptions = [...videoEncoderArgs(encoder, quality), ...ffmpegOptions(settings.ffmpegArgs)].join(' ');
-  const options = `{QUOTE}{FFMPEG_PATH}{QUOTE} -hide_banner -report -n -f rawvideo -pixel_format {PIXEL_FORMAT} -framerate {FRAMERATE} -video_size {WIDTH}x{HEIGHT} -i pipe:0 ${videoOptions} -pix_fmt yuv420p {QUOTE}${gamePath(rawVideo)}{QUOTE}`;
+  const videoArgs = videoEncoderArgs(encoder, quality);
+  if (settings.embedOverlay) videoArgs.push('-/filter:v', '{QUOTE}{AFX_STREAM_PATH}/embedded.filter{QUOTE}');
+  const videoOptions = [...videoArgs, ...ffmpegOptions(settings.ffmpegArgs)].join(' ');
+  // Keep absolute paths out of the size-limited CS2 encoder command.
+  const options = `{QUOTE}{FFMPEG_PATH}{QUOTE} -hide_banner -report -n -f rawvideo -pixel_format {PIXEL_FORMAT} -framerate {FRAMERATE} -video_size {WIDTH}x{HEIGHT} -i pipe:0 ${videoOptions} -pix_fmt yuv420p {QUOTE}{AFX_OUTPUT_FILE}{QUOTE}`;
   const preset = settings.output === 'frames' ? 'afxClassic' : 'cinematics';
   const commands = [
     // Use the normal stream capture path rather than the separate screen grabber.
     'mirv_streams record screen enabled 0',
-    ...(preset === 'cinematics' ? [`mirv_streams settings add ffmpegEx cinematics "${options}"`] : []),
+    ...(preset === 'cinematics' ? [`mirv_streams settings add ffmpegEx cinematics "${options}"`,
+      `mirv_streams settings edit cinematics path "${gamePath(rawVideo)}"`] : []),
     'mirv_streams add normal cinematics',
     'mirv_streams edit cinematics capture beforePresent',
     `mirv_streams edit cinematics settings ${preset}`,
@@ -563,7 +567,7 @@ async function finalizeCapturedClip({ sequence, folder, raw, rawVideo, duration 
     let log = '';
     for (const name of names.filter(name => /^ffmpeg-.*\.log$/i.test(name)).reverse()) {
       const text = await fs.readFile(path.join(reportsFolder, name), 'utf8').catch(() => '');
-      if (text.includes(gamePath(rawVideo))) { log = text; break; }
+      if (text.replace(/\\+/g, '/').includes(gamePath(rawVideo))) { log = text; break; }
     }
     const details = log.trim().split(/\r?\n/).filter(line => /error|failed|invalid|no device/i.test(line)).slice(-3).join(' ');
     const diagnosis = existsSync(rawVideo) || log ? 'FFmpeg started but did not create a readable video.' :
@@ -593,6 +597,7 @@ async function finalizeClip(rawVideo, audioFile, target, settings, signal) {
   const temp = target.replace(/\.mp4$/i, '.partial.mp4');
   const input = ['-i', rawVideo];
   const output = ['-map', '0:v:0', '-c:v', 'copy'];
+  if (settings.force16x9) output.push('-aspect', '16:9');
   if (audioFile) {
     input.push('-i', audioFile);
     output.push('-map', '1:a:0', '-c:a', settings.audioCodec || 'aac', '-b:a', `${settings.audioBitrate ?? 256}k`,
@@ -604,6 +609,7 @@ async function finalizeClip(rawVideo, audioFile, target, settings, signal) {
   const stream = final.streams.find(item => item.codec_type === 'video');
   if (!stream || stream.codec_name !== videoCodecs.get(settings.encoder ?? 'libx264') ||
       stream.width !== settings.width || stream.height !== settings.height ||
+      (settings.force16x9 && stream.display_aspect_ratio !== '16:9') ||
       stream.avg_frame_rate !== `${settings.fps}/1` ||
       (settings.audio && !final.streams.some(item => item.codec_type === 'audio'))) {
     throw new Error('Encoded file does not match the requested capture settings. Raw capture was kept.');
@@ -612,22 +618,46 @@ async function finalizeClip(rawVideo, audioFile, target, settings, signal) {
   return target;
 }
 
+function velocitySamples(values, start, end, fires, povSteamId) {
+  const shots = new Set();
+  let last = -Infinity;
+  for (const event of fires) {
+    if (event.user_steamid !== povSteamId || /knife|bayonet|grenade|flashbang|smoke|molotov|decoy|c4|taser|melee/i.test(event.weapon)) continue;
+    if (event.tick - last > 16) shots.add(event.tick);
+    last = event.tick;
+  }
+  const trail = [];
+  let speed = 0;
+  for (let tick = start - 96; tick < end; tick += 2) {
+    const a = values.get(tick - 2);
+    const b = values.get(tick);
+    // Position deltas give horizontal speed. Ignore jumps across spawns.
+    const delta = a && b ? Math.hypot(b.X - a.X, b.Y - a.Y) * 32 : 0;
+    if (delta <= 400) speed = Math.round(delta);
+    trail.push({ speed, shot: shots.has(tick) || shots.has(tick - 1) });
+  }
+  return trail;
+}
+
 async function renderOverlay(demo, sequence, settings, folder, signal) {
   const length = sequence.endTick - sequence.startTick;
   if (length > 230400) throw new Error('Input overlays are limited to one hour per sequence.');
   const keys = inputOverlay.visibleKeys(settings);
   const style = inputOverlay.styleFor(settings.overlayStyle);
-  const ticks = Array.from({ length }, (_, index) => sequence.startTick + index);
-  const samples = parseTicks(demo, keys.map(({ field }) => field), ticks, [sequence.povSteamId]);
-  if (!samples.some(sample => keys.some(({ field }) => typeof sample[field] === 'boolean'))) {
+  const from = Math.max(0, sequence.startTick - (style.velocityGraph ? 98 : 0));
+  const ticks = Array.from({ length: sequence.endTick - from }, (_, index) => from + index);
+  const fields = keys.flatMap(({ field }) => field === 'MOUSE' ? ['FIRE', 'RIGHTCLICK'] : [field]);
+  if (style.velocityGraph) fields.push('X', 'Y');
+  const samples = parseTicks(demo, fields, ticks, [sequence.povSteamId]);
+  if (!samples.some(sample => sample.tick >= sequence.startTick && fields.some(field => typeof sample[field] === 'boolean'))) {
     throw new Error('No input samples for the selected POV and tick range.');
   }
   const values = new Map(samples.map(sample => [sample.tick, sample]));
   const { fps } = settings;
   const frameCount = Math.floor(length * fps / 64);
   if (frameCount < 1) throw new Error('Sequence is too short for this frame rate.');
-  const { width, height, left, top, keyWidth, gap, outline, padding } =
-    inputOverlay.exportGeometry(keys, settings.width, settings.height, style);
+  const geometry = inputOverlay.exportGeometry(keys, settings.width, settings.height, style);
+  const { width, height, left, top, keyWidth, gap, outline, padding, contentWidth, graphTop } = geometry;
   const radius = Math.floor(keyWidth * inputOverlay.cornerRadius[style.shape]);
   const half = Math.round(radius * 0.45);
   const shape = `m ${radius} 0 l ${keyWidth - radius} 0 b ${keyWidth - half} 0 ${keyWidth} ${half} ${keyWidth} ${radius} ` +
@@ -647,14 +677,29 @@ async function renderOverlay(demo, sequence, settings, folder, signal) {
     const pad = number => String(number).padStart(2, '0');
     return `${Math.floor(value / 360000)}:${pad(Math.floor(value / 6000) % 60)}:${pad(Math.floor(value / 100) % 60)}.${pad(value % 100)}`;
   };
+  const draw = (timing, x, y, parts) => {
+    for (const { path, fill, border } of parts) {
+      const paint = fill === 'transparent' ? '\\1a&HFF&' : `\\1c${assColor(fill)}`;
+      const stroke = border ? `\\bord${outline}\\3c${assColor(border)}` : '';
+      const vector = path.replace(/M|L|C|[-\d.]+/g, token => {
+        if (token === 'M') return 'm';
+        if (token === 'L') return 'l';
+        if (token === 'C') return 'b';
+        return Math.round(Number(token) * keyWidth * 8 / 100);
+      });
+      lines.push(`Dialogue: 1,${timing}{\\an7\\pos(${x},${y})${paint}${stroke}\\p4}${vector}`);
+    }
+  };
   for (const { field, label, column, row, option } of keys) {
     const isPressed = tick => {
-      const value = values.get(tick)?.[field];
-      return field === 'usercmd_buttonstate_1' ? (Number(value) & 0x20000) !== 0 : value === true;
+      const sample = values.get(tick);
+      if (field === 'MOUSE') return (sample?.FIRE ? 1 : 0) | (sample?.RIGHTCLICK ? 2 : 0);
+      const value = sample?.[field];
+      return field === 'usercmd_buttonstate_1' ? (Number(value) & 0x10000) !== 0 : value === true;
     };
     const dynamic = settings.overlayExtra !== 'always' && option;
     let start = 0;
-    let pressed = isPressed(ticks[0]);
+    let pressed = isPressed(sequence.startTick);
     const x = padding + (column - left) * (keyWidth + gap);
     const y = padding + (row - top) * (keyWidth + gap);
     const size = Math.round(keyWidth * (option ? 0.29 : 0.44));
@@ -664,19 +709,63 @@ async function renderOverlay(demo, sequence, settings, folder, signal) {
       if ((!dynamic || pressed) && time(start) !== time(index)) {
         const timing = `${time(start)},${time(index)},Key,,0,0,0,,`;
         const { fill, border, text } = inputOverlay.appearance(style, pressed);
-        if (fill !== 'transparent' || outline) {
+        if (field === 'MOUSE') {
+          draw(timing, x, y + Math.round(keyWidth * 0.2 + gap / 2), inputOverlay.mouseParts(pressed & 1, pressed & 2, style));
+        } else if (fill !== 'transparent' || outline) {
           const paint = fill === 'transparent' ? '\\1a&HFF&' : `\\1c${assColor(fill)}`;
           lines.push(`Dialogue: 0,${timing}{\\an7\\pos(${x},${y})\\bord${outline}${paint}\\3c${assColor(border)}\\p1}${shape}`);
         }
-        lines.push(`Dialogue: 1,${timing}{\\an5\\pos(${x + keyWidth / 2},${y + keyWidth / 2})\\fs${size}\\1c${assColor(text)}}${label}`);
+        if (option && style.keyIcons) draw(timing, x, y, [{ path: inputOverlay.symbols[option], fill: text }]);
+        else if (field !== 'MOUSE') lines.push(`Dialogue: 1,${timing}{\\an5\\pos(${x + keyWidth / 2},${y + keyWidth / 2})\\fs${size}\\1c${assColor(text)}}${label}`);
       }
       start = index;
       pressed = value;
     }
   }
   await fs.mkdir(folder, { recursive: true });
-  await fs.writeFile(path.join(folder, 'overlay.ass'), lines.join('\n') + '\n');
+  const placement = settings.embedOverlay && !settings.overlayOnly && inputOverlay.placement(settings, geometry);
+  const separate = !placement || settings.overlay;
+  if (placement) {
+    const file = gamePath(path.join(folder, 'embedded.ass'));
+    const escaped = file.replaceAll(':', '\\:').replaceAll("'", "'\\\\\\''");
+    await fs.writeFile(path.join(folder, 'embedded.filter'), "ass=filename='" + escaped + "'");
+  }
+  // libass scales vector drawings with PlayResX, but sizes text from PlayResY alone.
+  const textScale = placement && 100 * settings.width * placement.height / (settings.height * placement.width);
+  async function flush(flag) {
+    signal?.throwIfAborted();
+    const script = lines.join('\n') + '\n';
+    lines.length = 0;
+    if (separate) await fs.writeFile(path.join(folder, 'overlay.ass'), script, { flag });
+    if (placement) {
+      const positioned = script.replace(/PlayResX: \d+/, 'PlayResX: ' + placement.width)
+        .replace(/PlayResY: \d+/, 'PlayResY: ' + placement.height)
+        .replace(/\\fs\d+/g, '$&\\fscx' + textScale.toFixed(3))
+        .replace(/\\pos\(([\d.]+),([\d.]+)\)/g, (_, x, y) => '\\pos(' + (+x + placement.x) + ',' + (+y + placement.y) + ')');
+      await fs.writeFile(path.join(folder, 'embedded.ass'), positioned, { flag });
+    }
+  }
+  await flush('w');
+  if (style.velocityGraph) {
+    const history = velocitySamples(values, sequence.startTick, sequence.endTick,
+      parseEvent(demo, 'weapon_fire'), sequence.povSteamId);
+    const graphWidth = Math.round(100 * contentWidth / keyWidth);
+    for (let tick = 0; tick < length; tick += 2) {
+      const timing = `${time(tick)},${time(Math.min(tick + 2, length))},Key,,0,0,0,,`;
+      const trail = history.slice(tick / 2, tick / 2 + 49);
+      draw(timing, padding, graphTop, inputOverlay.velocityParts(graphWidth, trail, style));
+      const speed = trail.at(-1).speed;
+      const x = Math.round(padding + contentWidth - keyWidth * 0.55);
+      for (const [label, offset, size] of [[speed, 0.39, 0.52], ['u/s', 0.74, 0.29]]) {
+        const y = Math.round(graphTop + offset * keyWidth);
+        lines.push(`Dialogue: 2,${timing}{\\an5\\pos(${x},${y})\\fs${Math.round(size * keyWidth)}\\1c${assColor(style.idleTextColor)}}${label}`);
+      }
+      // Long recordings can produce hundreds of megabytes of vector drawings.
+      if (lines.length >= 2048 || tick + 2 >= length) await flush('a');
+    }
+  }
   const target = path.join(folder, `input-overlay-tick-${sequence.startTick}-to-${sequence.endTick}.mp4`);
+  if (!separate) return;
   const temp = path.join(folder, 'input-overlay.partial.mp4');
   await run(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-nostdin', '-n', '-f', 'lavfi', '-i',
     `color=c=0x00ff00:s=${width}x${height}:r=${fps}`, '-vf', 'ass=overlay.ass', '-frames:v', String(frameCount),
@@ -698,4 +787,4 @@ async function concatenateClips(files, folder, name, signal) {
   return target;
 }
 
-module.exports = { renderClips, finalizeClip, renderOverlay, probe, captureCommands, captureSessions, configureHlaeFfmpeg, configureGraphicsSession, cinematicSession, cinematicScene, finalizeCinematicTake, concatenateClips, hudCommands, radarCommands, killfeedCommands, deathNoticeLifetime, depthOfFieldCommands, depthOfFieldPresets, nativeHudStatus, checkNativeHud, videoCodecs };
+module.exports = { renderClips, finalizeClip, renderOverlay, velocitySamples, probe, captureCommands, captureSessions, configureHlaeFfmpeg, configureGraphicsSession, cinematicSession, cinematicScene, finalizeCinematicTake, concatenateClips, hudCommands, radarCommands, killfeedCommands, deathNoticeLifetime, depthOfFieldCommands, depthOfFieldPresets, nativeHudStatus, checkNativeHud, videoCodecs };

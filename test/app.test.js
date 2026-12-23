@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const os = require('node:os');
-const { captureCommands, captureSessions, hudCommands, radarCommands, killfeedCommands, deathNoticeLifetime, depthOfFieldCommands } = require('../src/render');
+const { captureCommands, captureSessions, hudCommands, radarCommands, killfeedCommands, deathNoticeLifetime, depthOfFieldCommands, velocitySamples } = require('../src/render');
 const path = require('node:path');
 const { attachUtilityTargets, planClips } = require('../src/demo');
 const { ffmpegOptions, cs2LaunchOptions, appearanceCommands, validAppearance } = require('../src/capture-options');
@@ -84,6 +84,58 @@ test('input overlay validates custom positions and crops to all enabled keys', (
   const withSpace = inputOverlay.visibleKeys({ overlayLayout: layout, overlayKeys: ['space'] });
   const expanded = inputOverlay.exportGeometry(withSpace, 1280, 720);
   assert.deepEqual([expanded.width, expanded.height], [196, 118]);
+});
+
+test('mouse combines independent buttons, avoids keys and reserves two rows', () => {
+  const overlayStyle = inputOverlay.styleFor({ mouseIcon: true, keyIcons: true, velocityGraph: true, keyWidth: 100 });
+  assert.ok(inputOverlay.validStyle(overlayStyle));
+  assert.equal(inputOverlay.validStyle({ velocityGraph: 1 }), false);
+  assert.equal(inputOverlay.validLayout({ MOUSE: { column: 1, row: 5 } }), false);
+  const keys = inputOverlay.visibleKeys({ overlayStyle, overlayLayout: { MOUSE: { column: 4, row: 4 } }, overlayKeys: ['ctrl'] });
+  assert.equal(keys.some(k => ['FIRE', 'RIGHTCLICK'].includes(k.field)), false);
+  assert.notEqual(keys.find(k => k.field === 'MOUSE').column, 4);
+  assert.equal(inputOverlay.bounds(keys).rows, 4);
+  const dimensions = inputOverlay.exportGeometry(keys, 1920, 1080, overlayStyle);
+  assert.equal(dimensions.height, 574);
+  for (const [left, right] of [[true, false], [false, true], [true, true]]) {
+    const [, primary, secondary] = inputOverlay.mouseParts(left, right, overlayStyle);
+    assert.equal(primary.fill, left ? overlayStyle.pressedColor : overlayStyle.idleColor);
+    assert.equal(secondary.fill, right ? overlayStyle.pressedColor : overlayStyle.idleColor);
+  }
+});
+
+test('velocity uses horizontal displacement, discards teleports and marks POV burst starts', () => {
+  const values = new Map([[98, { X: 0, Y: 0 }], [100, { X: 3, Y: 4 }], [102, { X: 900, Y: 4 }], [104, { X: 900, Y: 4 }]]);
+  const shots = [80, 100, 103].map(tick => ({ tick, user_steamid: '1', weapon: 'weapon_ak47' }));
+  shots.splice(1, 0, { tick: 96, user_steamid: '2', weapon: 'weapon_ak47' }, { tick: 98, user_steamid: '1', weapon: 'weapon_knife' });
+  const samples = velocitySamples(values, 100, 106, shots, '1');
+  assert.equal(samples.length, 51);
+  assert.deepEqual(samples.slice(-3), [{ speed: 160, shot: true }, { speed: 160, shot: false }, { speed: 0, shot: false }]);
+});
+
+test('velocity graph follows key shape and marks shots either side of 85 u/s', () => {
+  const trail = [{ speed: 85, shot: true }, { speed: 86, shot: true }, { speed: 10 }];
+  for (const [shape, radius] of [['square', 0], ['rounded', 18], ['circle', 50]]) {
+    const style = inputOverlay.styleFor({ shape });
+    const parts = inputOverlay.velocityParts(400, trail, style);
+    assert.ok(parts[0].path.startsWith(`M ${radius} 0 L ${400-radius} 0 `));
+    assert.deepEqual(parts.slice(-3).map(part => part.fill), ['#56caff', '#ff655c', '#ffffff']);
+  }
+});
+
+test('embedded placement uses playback proportions and fits the entire overlay', () => {
+  const settings = { width: 1440, height: 1080, overlayStyle: { embedX: 100, embedY: 50, embedScale: 100 } };
+  const size = { width: 240, height: 140 };
+  assert.deepEqual(inputOverlay.placement(settings, size), { width: 1440, height: 1080, x: 1200, y: 470 });
+  settings.force16x9 = true;
+  assert.deepEqual(inputOverlay.placement(settings, size), { width: 1920, height: 1080, x: 1680, y: 470 });
+  settings.overlayStyle.embedScale = 200;
+  assert.deepEqual(inputOverlay.placement(settings, size), { width: 960, height: 540, x: 720, y: 200 });
+  assert.equal(inputOverlay.placement(settings, { ...size, width: 1920 }).x, 0);
+  assert.ok(inputOverlay.validStyle(settings.overlayStyle));
+  for (const bad of [{ embedX: -1 }, { embedY: 101 }, { embedScale: 0 }, { embedScale: 301 }]) {
+    assert.equal(inputOverlay.validStyle(bad), false);
+  }
 });
 
 test('overlay appearance and export resolution apply across all keys', () => {
@@ -247,6 +299,7 @@ test('uses the configured FFmpeg path and keeps sampling distinct from output FP
     { frameSampling: 900, recordAudio: false }];
   const settings = { fps: 60, quality: 18, encoder: 'libx264', audio: true };
   const video = captureCommands(...args, settings);
+  assert.ok(!video.some(command => command.includes('embedded.filter')));
   assert(video.some(command => command.includes('{QUOTE}{FFMPEG_PATH}{QUOTE}')));
   assert(video.includes('mirv_streams record fps 900'));
   assert(video.includes('mirv_streams settings edit cinemasampling fps 60'));
@@ -262,6 +315,18 @@ test('uses the configured FFmpeg path and keeps sampling distinct from output FP
   assert(withDepth.includes('mirv_streams edit cinematicsdepth captureType depthF'));
   assert(withDepth.includes('mirv_streams settings edit cinematicsdepthsampling settings afxClassic'));
   assert(withDepth.includes('mirv_streams settings edit cinematicsdepthsampling fps 60'));
+});
+
+test('AV1 overlay capture keeps full render paths out of the CS2 encoder command', () => {
+  const folder = path.resolve('renders', 'a'.repeat(36), 'sequence-1-' + 'b'.repeat(36));
+  const output = path.join(folder, 'capture.mp4');
+  const commands = captureCommands(null, path.join(folder, 'take'), output, { frameSampling: 900 },
+    { fps: 60, quality: 14, encoder: 'av1_amf', embedOverlay: true });
+  const encoder = commands.find(command => command.includes('add ffmpegEx'));
+  assert.ok(encoder.includes('{AFX_STREAM_PATH}/embedded.filter'));
+  assert.ok(encoder.includes('{AFX_OUTPUT_FILE}'));
+  assert.ok(Buffer.byteLength(encoder) < 512);
+  assert.ok(commands.includes(`mirv_streams settings edit cinematics path "${output.replaceAll('\\', '/')}"`));
 });
 
 test('handles current HUD modes and independent audio controls', () => {
