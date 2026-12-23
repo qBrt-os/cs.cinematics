@@ -14,9 +14,6 @@ const inputOverlay = {
     { field: 'DUCK', label: 'CTRL', column: 1, row: 2, option: 'ctrl' },
     { field: 'JUMP', label: 'SPACE', column: 2, row: 2, option: 'space' },
   ],
-  fill: '#161d27',
-  border: '#7e8ba0',
-  ink: '#f6f8fc',
   fonts: ['Segoe UI', 'Arial', 'Calibri', 'Consolas', 'Georgia', 'Verdana'],
   cornerRadius: { rounded: 0.18, square: 0, circle: 0.5 },
   symbols: {
@@ -83,7 +80,7 @@ const inputOverlay = {
   },
   visibleKeys({ overlayLayout, overlayKeys = [], overlayStyle }) {
     let keys = this.positionedKeys(overlayLayout).filter(key => !key.option || overlayKeys.includes(key.option));
-    if (!overlayStyle?.mouseIcon) return keys;
+    if (!this.styleFor(overlayStyle).mouseIcon) return keys;
     keys = keys.filter(key => key.field !== 'FIRE' && key.field !== 'RIGHTCLICK');
     const mouse = { field: 'MOUSE', label: 'Mouse', column: 6, row: 2, ...overlayLayout?.MOUSE };
     const free = (column, row) => !keys.some(key => key.column === column && (key.row === row || key.row === row + 1));
@@ -95,9 +92,10 @@ const inputOverlay = {
     return [...keys, mouse];
   },
   styleFor(style = {}) {
-    return { idleColor: this.fill, pressedColor: '#ff0000', font: this.fonts[0], shape: 'rounded',
-      idleBorderColor: this.border, pressedBorderColor: this.border,
-      idleTextColor: this.ink, pressedTextColor: this.ink,
+    return { idleColor: 'transparent', pressedColor: '#ca0000', font: this.fonts[0], shape: 'square',
+      idleBorderColor: '#ffffff', pressedBorderColor: '#ffffff',
+      idleTextColor: '#ffffff', pressedTextColor: '#ffffff',
+      mouseIcon: true, keyIcons: false, velocityGraph: true,
       ...style };
   },
   validStyle(style) {
@@ -140,7 +138,8 @@ const inputOverlay = {
     return { width: w, height: h, x: Math.round((w - geometry.width) * embedX / 100),
       y: Math.round((h - geometry.height) * embedY / 100) };
   },
-  exportGeometry(keys, width, height, style = {}) {
+  exportGeometry(keys, width, height, appearance) {
+    const style = this.styleFor(appearance);
     const keyWidth = style.keyWidth ?? Math.round(Math.min(height / 21, width / 6));
     const outline = style.borderWidth ?? Math.max(1, Math.round(keyWidth / 30));
     const gap = Math.max(3, Math.round(keyWidth * 0.16), outline * 2 + 1);

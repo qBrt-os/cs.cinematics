@@ -2380,7 +2380,7 @@ const overlaySwatches = [...document.querySelectorAll('[data-overlay-color]')].m
   [group.dataset.overlayColor, group.querySelector('input[type=color]'), group.querySelector('input[type=checkbox]')]);
 const overlayNumbers = [['borderWidth', 'overlayBorderWidth'], ['keyWidth', 'overlayKeyWidth'], ['quality', 'overlayQuality']];
 const overlayDisplay = ['mouseIcon', 'keyIcons', 'velocityGraph'];
-const swatchDefaults = inputOverlay.styleFor();
+const swatchDefaults = { ...inputOverlay.styleFor(), idleColor: '#161d27' };
 let overlayLayout = {};
 let overlayStyle;
 try {
