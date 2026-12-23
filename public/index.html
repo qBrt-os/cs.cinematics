@@ -106,6 +106,12 @@
   button:disabled { cursor: default }
   button:disabled:not(.secondary) { background: var(--accent-disabled); color: var(--muted) }
   button.secondary:disabled { opacity: .5 }
+  .with-help { display: inline-flex; align-items: center; gap: 5px }
+  .quality-field { display: grid; gap: 8px }
+  button.help-icon { display: grid; place-items: center; flex: none; width: 24px; height: 24px; min-height: 0; padding: 0; margin-block: -2px; border: 0; border-radius: 50%; background: transparent; color: var(--muted) }
+  .help-icon::before { content: 'i'; width: 14px; height: 14px; border: 1.5px solid currentColor; border-radius: 50%; font: 700 11px/14px Georgia, serif }
+  .with-help .help-icon:is(:hover, :focus-visible) { background: var(--raised); color: var(--ink) }
+  .help-tip { position: fixed; inset: auto; margin: 0; width: min(270px, calc(100vw / var(--ui-scale) - 32px)); padding: 9px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--raised); color: var(--ink); font: 13px/1.5 'Segoe UI', sans-serif; box-shadow: 0 4px 16px #0003 }
   .meta { display: flex; gap: 16px; flex-wrap: wrap; color: var(--body) }
   .meta strong { color: var(--ink) }
   .split { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; align-items: start }
@@ -561,7 +567,8 @@
       <label>Width<input id="width" type="number" min="640" max="7680" step="2" value="1920"></label>
       <label>Height<input id="height" type="number" min="360" max="4320" step="2" value="1080"></label>
       <label>Frame rate<input id="fps" type="number" min="24" max="240" value="60"></label>
-      <label title="Lower numbers preserve more detail. The same number can look different across encoders.">Quality
+      <div class="quality-field">
+        <div class="with-help"><label for="qualityPreset">Quality</label><button class="secondary help-icon" type="button" data-help="quality" aria-label="About video quality"></button></div>
         <select id="qualityPreset">
           <option value="8">Ultra (8)</option>
           <option value="14">Very High (14)</option>
@@ -570,12 +577,12 @@
           <option value="28">Low (28)</option>
           <option value="custom">Custom</option>
         </select>
-      </label>
+      </div>
       <label id="customQuality" class="stretch" hidden><span id="qualityLabel"></span><input id="quality" type="number" min="0" max="255" value="18" required></label>
         <label class="stretch">Capture graphics<select id="graphicsProfile"><option value="">Game defaults</option></select></label>
       <label class="check"><input id="audio" type="checkbox" checked> Game audio</label>
       <label class="check"><input id="concatenate" type="checkbox"> Concatenate clips</label>
-      <label class="check" title="Set the MP4 display ratio without resizing the captured frames"><input id="force16x9" type="checkbox"> Force 16:9</label>
+      <div class="with-help"><label class="check"><input id="force16x9" type="checkbox"> Force 16:9</label><button class="secondary help-icon" type="button" data-help="aspect" aria-label="About Force 16:9"></button></div>
       </div></section>
       <section class="stack">
         <h3>Input overlay</h3>
@@ -606,7 +613,9 @@
         <label class="check"><input id="keepIntermediate" type="checkbox"> Keep intermediate files</label>
       </div></details></section>
       <section>
-        <div class="row actions"><h3>Clip timeline</h3><div class="row"><button id="add" class="secondary" disabled>Add manual</button><button id="mergeSelected" class="secondary" disabled>Merge selected</button><button id="removeSelected" class="secondary" disabled>Remove selected</button></div></div>
+        <div class="row actions"><h3>Clip timeline</h3><div class="row"><button id="add" class="secondary" disabled>Add manual</button>
+          <div class="with-help"><button id="mergeSelected" class="secondary" disabled>Merge selected</button><button class="secondary help-icon" type="button" data-help="merge" aria-label="About merging clips"></button></div>
+          <button id="removeSelected" class="secondary" disabled>Remove selected</button></div></div>
         <div id="timeline" class="timeline" aria-label="Clip ranges by generation group"></div>
         <div class="scroll"><table><thead><tr><th>Pick</th><th class="name">Clip</th><th>Start tick</th><th>End tick</th><th>POV player</th><th></th></tr></thead><tbody id="sequences"></tbody></table></div>
         <p id="empty" class="empty">Create clips from a demo to build a timeline.</p>
@@ -721,7 +730,7 @@
           <label>Saved clip visuals<select id="cinematicAppearance"><option value="">None</option></select>
             <small>Load the visual settings from a Video generator clip preset.</small></label>
           <label>CS2 graphics profile<select id="cinematicGraphicsProfile"><option value="">Game defaults</option></select></label>
-          <label class="check" title="Set the MP4 display ratio without resizing the captured frames"><input id="cinematicForce16x9" type="checkbox"> Force 16:9</label>
+          <div class="with-help"><label class="check"><input id="cinematicForce16x9" type="checkbox"> Force 16:9</label><button class="secondary help-icon" type="button" data-help="aspect" aria-label="About Force 16:9"></button></div>
           <fieldset id="cineNoticeOptions" class="stretch" hidden><legend>Death notices</legend><div class="setting-checks">
             <label class="check"><input id="cinematicPermanentDeathNotices" type="checkbox"> Permanent death notices</label>
             <label class="check"><input id="cinematicHideAssists" type="checkbox"> Hide assists</label>
@@ -936,6 +945,49 @@
 <script src="/radar-camera.js"></script>
 <script>
 const $ = id => document.getElementById(id);
+const helpText = {
+  quality: 'Lower numbers preserve more detail. The same number can look different across encoders.',
+  aspect: 'Tells players to display the MP4 at 16:9. The recorded resolution stays the same.',
+  merge: 'Select clips from the same timeline with matching POV and capture settings.',
+};
+document.querySelectorAll('[data-help]').forEach((button, index) => {
+  const tip = document.createElement('span');
+  tip.id = 'help-' + index;
+  tip.className = 'help-tip';
+  tip.popover = 'auto';
+  tip.setAttribute('role', 'tooltip');
+  tip.textContent = helpText[button.dataset.help];
+  button.setAttribute('aria-describedby', tip.id);
+  button.after(tip);
+  function position() {
+    const { left, top, bottom } = button.getBoundingClientRect();
+    if (bottom < 0 || top > innerHeight) return tip.hidePopover();
+    const { width, height } = tip.getBoundingClientRect();
+    const scale = Number(getComputedStyle(document.documentElement).getPropertyValue('--ui-scale'));
+    tip.style.left = Math.max(8, Math.min(left - 12, innerWidth - width - 24)) / scale + 'px';
+    tip.style.top = (top > height + 8 ? top - height : bottom) / scale + 'px';
+  }
+  function show() {
+    tip.showPopover();
+    position();
+  }
+  button.onpointerenter = event => { if (event.pointerType !== 'touch') show(); };
+  button.onfocus = () => { if (button.matches(':focus-visible')) show(); };
+  button.onclick = show;
+  button.onblur = () => tip.hidePopover();
+  button.parentElement.onpointerleave = event => {
+    if (event.pointerType !== 'touch' && !button.matches(':focus-visible')) tip.hidePopover();
+  };
+  tip.ontoggle = () => {
+    if (tip.matches(':popover-open')) {
+      document.addEventListener('scroll', position, true);
+      window.addEventListener('resize', position);
+    } else {
+      document.removeEventListener('scroll', position, true);
+      window.removeEventListener('resize', position);
+    }
+  };
+});
 let current = null;
 let nativeHud = { available: false, reason: 'Checking native HUD compatibility.' };
 let sequences = [];
@@ -1374,7 +1426,6 @@ function compatibleSelection() {
 }
 function refreshClipActions() {
   $('mergeSelected').disabled = !compatibleSelection();
-  $('mergeSelected').title = 'Select clips from the same timeline with matching POV and capture settings.';
   $('removeSelected').disabled = selectedClips.size === 0;
 }
 $('removeSelected').onclick = () => {
