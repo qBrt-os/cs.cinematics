@@ -347,6 +347,14 @@ test('AV1 overlay capture keeps full render paths out of the CS2 encoder command
   assert.ok(commands.includes(`mirv_streams settings edit cinematics path "${output.replaceAll('\\', '/')}"`));
 });
 
+test('hiding the end-of-match scene is independent of the clip HUD', () => {
+  for (const hudMode of ['demo', 'native', 'notices', 'off']) {
+    const normal = hudCommands({ hudMode });
+    assert.ok(!normal.includes('mirv_endofmatch 0'));
+    assert.deepEqual(hudCommands({ hudMode, hideMatchEnd: true }), [...normal, 'mirv_endofmatch 0']);
+  }
+});
+
 test('handles current HUD modes and independent audio controls', () => {
   const demoHud = ['cl_draw_only_deathnotices 0'];
   assert.deepEqual(hudCommands({}), demoHud);
@@ -522,6 +530,15 @@ test('adds native HUD preroll for each actual seek and leaves continuous playbac
   assert.deepEqual(commands.filter(command => command.startsWith('demo_gototick')), ['demo_gototick 408', 'demo_gototick 808']);
   record(fourth, 1256);
   assert.equal(commands.at(-1), 'quit');
+});
+
+test('starts a fresh session after capturing the final round win', () => {
+  const attempts = [
+    { startTick: 10, endTick: 99 },
+    { startTick: 80, endTick: 120 },
+    { startTick: 80, endTick: 120, hideMatchEnd: true },
+  ].map(sequence => ({ sequence }));
+  assert.deepEqual(captureSessions(attempts, 64, 100).map(({ first, end }) => [first, end]), [[0, 2], [2, 3]]);
 });
 
 test('restores radio in a new session and rebuilds a continuing permanent kill feed', () => {

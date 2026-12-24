@@ -84,6 +84,7 @@ function hudCommands(sequence) {
   if (sequence.hudMode === 'off') commands.push('cl_drawhud 0');
   // Seeking back from a round-winning kill can leave the win and MVP panel on screen.
   if (hideWinPanel(sequence)) commands.push(`${winPanel} opacity=0`);
+  if (sequence.hideMatchEnd) commands.push('mirv_endofmatch 0');
   if (sequence.hudMode === 'native' && !sequence.hideRadar) {
     const { radarZoom, radarSize, radarCentered, radarRotate } = sequence;
     if (radarZoom !== undefined) commands.push('cl_radar_scale_dynamic 0', `cl_radar_scale ${radarZoom}`);
@@ -406,7 +407,7 @@ function captureCommands(demo, raw, rawVideo, sequence, settings) {
   return commands;
 }
 
-function captureSessions(attempts, warmup) {
+function captureSessions(attempts, warmup, finalRoundTick = Infinity) {
   const sessions = [];
   let first = 0;
   let initialFeedTick;
@@ -416,8 +417,9 @@ function captureSessions(attempts, warmup) {
     const filter = sequence.permanentDeathNotices
       ? killfeedCommands(sequence.killfeedPlayerIds, sequence.hideAssists).join('\n') : undefined;
     const carryFeed = filter !== undefined && filter === previousFilter;
-    // Removed sound events only return in a fresh CS2 session.
-    if (index > 0 && attempts[index - 1].sequence.muteGameCallouts && !sequence.muteGameCallouts) {
+    // Rewinding CS2 doesn't clear the match lineup or restore removed sound events.
+    const previous = attempts[index - 1]?.sequence;
+    if (previous && (previous.endTick >= finalRoundTick || (previous.muteGameCallouts && !sequence.muteGameCallouts))) {
       sessions.push({ first, end: index, initialFeedTick });
       first = index;
       initialFeedTick = carryFeed ? feedTick : undefined;
@@ -452,7 +454,9 @@ async function* renderClips(demo, attempts, settings, folder, signal, progress) 
     }
   }
   if (!frames) await configureHlaeFfmpeg(launcher);
-  const sessions = captureSessions(attempts, settings.warmup ?? 192);
+  const finalRoundTick = attempts.length > 1
+    ? parseEvent(demo, 'round_end').findLast(event => event.winner)?.tick : undefined;
+  const sessions = captureSessions(attempts, settings.warmup ?? 192, finalRoundTick);
   for (const { first, end, initialFeedTick } of sessions) {
     const sessionFolder = sessions.length === 1 ? folder : path.join(folder, `session-${first + 1}`);
     for await (const result of renderClipSession(demo, attempts.slice(first, end), settings, sessionFolder, signal,
@@ -512,6 +516,7 @@ async function* renderClipSession(demo, attempts, settings, folder, signal, prog
       if (sequence.cameraPath) cameraCommands.push(`mirv_campath load "${gamePath(sequence.cameraPath)}"`, 'mirv_campath enabled 1');
       const reset = [...appearance.reset];
       if (hideWinPanel(sequence)) reset.push(`${winPanel} opacity=1`);
+      if (sequence.hideMatchEnd) reset.push('mirv_endofmatch 1');
       if (sequence.hudMode === 'native') {
         reset.push('mirv_pov 0');
         if (sequence.hideRadar) reset.push(`${radarPanel} opacity=1`);
