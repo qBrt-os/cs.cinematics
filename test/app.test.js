@@ -705,6 +705,32 @@ test('clip creation uses enemy POV for kills and ends full rounds when the selec
   assert.deepEqual([round.startTick, round.endTick, round.povSteamId], [0, 320, player]);
 });
 
+test('victim POV follows each kill group in order, including simultaneous kills and missing POVs', () => {
+  const attacker = '76561199236203064', a = '76561199236203065', b = '76561199236203066';
+  const demo = { durationTicks: 950, deaths: [[60, a], [60, b], [100, '0'], [930, b]].map(([tick, id]) =>
+    ({ tick, attacker_steamid: attacker, user_steamid: id, total_rounds_played: 1, weapon: 'hegrenade' })) };
+  const input = { type: 'kills', players: [attacker], pov: 'player', rounds: [2], weapons: ['hegrenade'],
+    before: 32, after: 16, victimPov: true };
+  const clips = planClips(demo, input);
+  assert.deepEqual(clips.map(c => [c.povSteamId, c.startTick, c.endTick]), [
+    [attacker, 28, 116], [a, 0, 108], [b, 0, 108], [attacker, 898, 946], [b, 853, 950],
+  ]);
+  assert.deepEqual(hudCommands(clips[1]), ['cl_draw_only_deathnotices 0', 'snd_voipvolume 0', 'cl_drawhud 0',
+    'mirv_panorama panelStyle panelId=HudWinPanel opacity=0']);
+  assert.equal(clips[1].xray, false);
+  for (const hudMode of ['demo', 'native', 'notices', 'off']) {
+    const commands = hudCommands({ ...clips[1], hudMode });
+    assert.ok(commands.includes('mirv_panorama panelStyle panelId=HudWinPanel opacity=0'));
+    assert.equal(commands.includes('cl_drawhud 0'), hudMode === 'off');
+    assert.equal(commands.includes('cl_draw_only_deathnotices 1'), hudMode === 'notices');
+  }
+  assert.deepEqual(planClips(demo, { ...input, combine: false }).map(c => c.povSteamId),
+    [attacker, a, attacker, b, attacker, attacker, b]);
+  assert.throws(() => planClips(demo, { ...input, pov: 'enemy' }));
+  assert.throws(() => planClips(demo, { ...input, type: 'deaths' }));
+  assert.deepEqual(planClips(demo, { ...input, combine: false, before: 0, after: 0 }), []);
+});
+
 test('round picker counts individual events across players and excludes unavailable POVs', () => {
   const a = '76561199236203064', b = '76561199236203065', c = '76561199236203066';
   const demo = { deaths: [

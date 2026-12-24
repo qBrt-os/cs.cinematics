@@ -77,8 +77,13 @@ function audioCommands({ hudMode, muteMusic, muteVoiceChat, muteGameCallouts }) 
   return commands;
 }
 
+const winPanel = 'mirv_panorama panelStyle panelId=HudWinPanel';
+const hideWinPanel = clip => clip.hudMode === 'off' || clip.eventType === 'Victim POV';
 function hudCommands(sequence) {
   const commands = [`cl_draw_only_deathnotices ${Number(sequence.hudMode === 'notices')}`, ...audioCommands(sequence)];
+  if (sequence.hudMode === 'off') commands.push('cl_drawhud 0');
+  // Seeking back from a round-winning kill can leave the win and MVP panel on screen.
+  if (hideWinPanel(sequence)) commands.push(`${winPanel} opacity=0`);
   if (sequence.hudMode === 'native' && !sequence.hideRadar) {
     const { radarZoom, radarSize, radarCentered, radarRotate } = sequence;
     if (radarZoom !== undefined) commands.push('cl_radar_scale_dynamic 0', `cl_radar_scale ${radarZoom}`);
@@ -506,6 +511,7 @@ async function* renderClipSession(demo, attempts, settings, folder, signal, prog
       if (sequence.hideFlash !== undefined) cameraCommands.push(`mirv_noflash ${Number(sequence.hideFlash)}`);
       if (sequence.cameraPath) cameraCommands.push(`mirv_campath load "${gamePath(sequence.cameraPath)}"`, 'mirv_campath enabled 1');
       const reset = [...appearance.reset];
+      if (hideWinPanel(sequence)) reset.push(`${winPanel} opacity=1`);
       if (sequence.hudMode === 'native') {
         reset.push('mirv_pov 0');
         if (sequence.hideRadar) reset.push(`${radarPanel} opacity=1`);

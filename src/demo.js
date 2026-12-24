@@ -105,6 +105,7 @@ function mergeCloseClips(clips) {
     if (Number.isInteger(clip.round) && previous && clip.startTick <= previous.endTick + actionGapTicks) {
       previous.endTick = Math.max(clip.endTick, previous.endTick);
       previous.sourceTicks = [...(previous.sourceTicks || [previous.sourceTick]), clip.sourceTick];
+      if (clip.replays) previous.replays.push(...clip.replays);
       previous.name = `R${clip.round} · ${previous.sourceTicks.length} ${clip.eventType.toLowerCase()} events`;
     } else {
       const group = { ...clip };
@@ -115,12 +116,13 @@ function mergeCloseClips(clips) {
   return output;
 }
 
-function planClips(demo, { type, players, rounds, weapons, before, after, pov, combine = true }) {
+function planClips(demo, { type, players, rounds, weapons, before, after, pov, combine = true, victimPov = false }) {
   if (!['kills', 'deaths', 'grenades', 'rounds'].includes(type) || !['player', 'enemy'].includes(pov) ||
       !Array.isArray(players) || !players.length || players.length > 64 || players.some(id => typeof id !== 'string' || !/^\d{17}$/.test(id)) ||
       !Array.isArray(rounds) || !rounds.length || rounds.some(round => !Number.isInteger(round) || round < 1) ||
       !Array.isArray(weapons) || (type !== 'rounds' && !weapons.length) || weapons.some(weapon => typeof weapon !== 'string') ||
       ![before, after].every(ticks => Number.isInteger(ticks) && ticks >= 0 && ticks <= 100000) ||
+      typeof victimPov !== 'boolean' || (victimPov && (type !== 'kills' || pov !== 'player')) ||
       (type === 'rounds' && (players.length !== 1 || pov === 'enemy'))) {
     throw new Error('Select players, rounds, and applicable events, and check the clip timing.');
   }
@@ -138,14 +140,28 @@ function planClips(demo, { type, players, rounds, weapons, before, after, pov, c
     clips = events.filter(item => weapons.includes(item.weapon)).map(({ event, round, povSteamId }) => {
       const eventType = type === 'kills' ? 'Kill' : type === 'deaths' ? 'Death' : 'Grenade';
       const subject = type === 'kills' ? event.attacker_name : event.user_name;
-      return { name: [`R${round}`, subject, event.weapon || eventType].filter(Boolean).join(' · '),
+      const clip = { name: [`R${round}`, subject, event.weapon || eventType].filter(Boolean).join(' · '),
         startTick: event.tick - before, endTick: event.tick + after, povSteamId, sourceTick: event.tick,
         eventType, round };
+      if (victimPov) {
+        clip.replays = [];
+        if (/^\d{17}$/.test(event.user_steamid || '')) {
+          clip.replays.push({ name: `R${round} · Victim POV · ${event.user_name || event.user_steamid}`,
+            startTick: event.tick - 77, endTick: event.tick + 48, povSteamId: event.user_steamid,
+            sourceTick: event.tick, eventType: 'Victim POV', round, hudMode: 'off', xray: false, muteVoiceChat: true });
+        }
+      }
+      return clip;
     });
     if (combine && type !== 'grenades') clips = mergeCloseClips(clips);
   }
-  return clips.sort((a, b) => a.startTick - b.startTick).map(clip => ({ ...clip, name: clip.name.slice(0, 120), startTick: Math.max(0, clip.startTick),
-    endTick: Math.min(demo.durationTicks ?? Infinity, clip.endTick) })).filter(clip => clip.endTick > clip.startTick);
+  clips.sort((a, b) => a.startTick - b.startTick);
+  // Keep each replay after its parent even when the replay starts earlier in the demo.
+  const trim = clip => ({ ...clip, name: clip.name.slice(0, 120), startTick: Math.max(0, clip.startTick),
+    endTick: Math.min(demo.durationTicks ?? Infinity, clip.endTick) });
+  const playable = clip => clip.endTick > clip.startTick;
+  return clips.map(trim).filter(playable).flatMap(({ replays = [], ...clip }) =>
+    [clip, ...replays.map(trim).filter(playable)]);
 }
 
 function positionsAt(demo, tick) {

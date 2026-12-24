@@ -10,6 +10,8 @@ In **Video generator → Create clips**, choose players, event type and POV. Onl
 
 Nearby kills and deaths with the same POV can be grouped within a round. Full-round clips start after freeze time and end when the player dies or the round ends. Use the timeline or clip table to edit or merge compatible clips. Apply clip settings to selected clips, a group, or the whole project.
 
+For **Kills** with **Selected player** POV, enable **Append victim POV replays** to follow each clip with the victims’ views in kill order. Each replay starts 1.2 seconds before the kill and ends 0.75 seconds after it, with HUD, X-ray and voice chat off. Victims without a usable Steam ID are skipped. Edit the replays individually or enable **Concatenate clips** for a single video in clip order. Choose **Enemy** POV instead for the victims’ views alone.
+
 ## Rendering and the queue
 
 Close any existing CS2 session before starting a capture. Add your clips to the queue and choose **Start** for one job or **Start queue** for the batch. **Pause after job** lets the current job finish. Use **Clip results** to find individual outputs.
