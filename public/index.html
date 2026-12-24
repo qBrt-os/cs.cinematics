@@ -117,7 +117,7 @@
   .help-tip { position: fixed; inset: auto; margin: 0; width: min(270px, calc(100vw / var(--ui-scale) - 32px)); padding: 9px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--raised); color: var(--ink); font: 13px/1.5 'Segoe UI', sans-serif; box-shadow: 0 4px 16px #0003 }
   .meta { display: flex; gap: 16px; flex-wrap: wrap; color: var(--body) }
   .meta strong { color: var(--ink) }
-  .split { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; align-items: start }
+  .split { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: 14px; align-items: start }
   .stack { display: grid; gap: 10px }
   .card { display: grid; gap: 4px; background: var(--inset); overflow-wrap: anywhere; margin-top: 8px }
   .card strong { color: var(--accent) }
@@ -143,7 +143,10 @@
   #playerMeta { font-variant-numeric: tabular-nums }
   #playerMeta strong { margin-right: 4px }
   #playerName, .roster button, .event-row td:nth-child(2) { overflow-wrap: anywhere }
-  .event-row td:last-child { text-align: right; white-space: nowrap }
+  .event-row { cursor: pointer }
+  .event-row td:first-child { width: 1%; white-space: nowrap }
+  #players .radar-actions { gap: 6px; align-items: center }
+  #players .radar-actions :is(button, select) { padding-inline: 9px }
   .event-row:hover, .clip-row:hover { background: var(--raised) }
   .library select { width: 100%; min-width: 0 }
   #demoCards { display: grid; grid-auto-rows: max-content; gap: 8px; max-height: min(42vh, 380px); overflow-y: auto; padding: 4px }
@@ -544,11 +547,15 @@
       <div class="split" id="playerPanels" hidden>
         <section>
           <div class="row actions"><h3>Match events</h3><label>Show<select id="eventType"><option value="kills">Kills</option><option value="deaths">Deaths</option><option value="grenades">Utility</option></select></label></div>
-          <div class="scroll"><table id="kills"><thead><tr><th scope="col">Time</th><th scope="col">Moment</th><th scope="col" aria-label="Actions"></th></tr></thead></table></div>
+          <div class="scroll"><table id="kills"><thead><tr><th scope="col">Time</th><th scope="col">Moment</th></tr></thead></table></div>
           <p id="emptyEvents" class="empty">Select a player to browse events.</p>
         </section>
         <section>
-          <div class="row actions"><h3>Radar</h3><div class="row"><button id="previousEvent" class="secondary" aria-label="Previous event" disabled>←</button><button id="nextEvent" class="secondary" aria-label="Next event" disabled>→</button></div></div>
+          <div class="row actions"><h3>Radar</h3><div class="row radar-actions">
+            <select id="radarSpeed" aria-label="Radar playback speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+            <button id="fitRadar" class="secondary" disabled>Fit action</button>
+            <button id="previousEvent" class="secondary" aria-label="Previous event" disabled>←</button><button id="nextEvent" class="secondary" aria-label="Next event" disabled>→</button>
+          </div></div>
           <canvas id="positions" class="chart" width="640" height="640" aria-label="Top-down player positions at the selected event"></canvas>
           <div class="row radar-transport">
             <button id="playRadar" class="secondary" disabled>Play replay</button>
@@ -1086,6 +1093,7 @@ function drawPositions(players = lastPositions) {
   const focus = radarView?.focus && radarCamera.center(radarView.focus);
   const target = (radarAutoZoom && focus) || players.find(player => player.steamid === playerId) || focus;
   ctx.clearRect(0, 0, width, height);
+  ctx.lineWidth = 1;
   ctx.strokeStyle = '#263749';
   for (let x = 0; x < width; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke(); }
   for (let y = 0; y < height; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke(); }
@@ -1100,6 +1108,8 @@ function drawPositions(players = lastPositions) {
     const left = center(target ? (target.X - x) / units * scale : viewWidth / 2, width, viewWidth);
     const top = center(target ? (y - target.Y) / units * scale : viewHeight / 2, height, viewHeight);
     ctx.drawImage(radar, left, top, viewWidth, viewHeight);
+    ctx.fillStyle = '#090f1940';
+    ctx.fillRect(0, 0, width, height);
     drawPlayers(player => [left + (player.X - x) / units * scale, top + (y - player.Y) / units * scale]);
     return;
   }
@@ -1118,7 +1128,24 @@ function drawPositions(players = lastPositions) {
     return Number(slider.value);
   }
   function drawPlayers(project) {
-    for (const player of players) drawPlayer(player, ...project(player));
+    const labels = [];
+    for (const event of radarReplay?.moments || []) {
+      if (!Number.isFinite(event.x) || !Number.isFinite(event.y)) continue;
+      const age = Number($('radarTime').value) - event.tick;
+      if (age < 0 || age > 64) continue;
+      const [x, y] = project({ X: event.x, Y: event.y });
+      ctx.beginPath();
+      ctx.arc(x, y, 8 + age / 3, 0, Math.PI * 2);
+      ctx.strokeStyle = '#fff08a';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      labels.push([event.weapon, x + 12, y - 12, '#fff08a']);
+    }
+    for (const player of players) {
+      if (player.steamid !== playerId) drawPlayer(player, ...project(player));
+    }
+    const selectedPlayer = players.find(player => player.steamid === playerId);
+    if (selectedPlayer) drawPlayer(selectedPlayer, ...project(selectedPlayer));
     for (const effect of radarEffects) {
       const getPlayer = id => players.find(player => player.steamid === id) ?? effect.previous?.find(player => player.steamid === id);
       const shooter = getPlayer(effect.shooter);
@@ -1128,7 +1155,7 @@ function drawPositions(players = lastPositions) {
       const [x, y] = project(position);
       ctx.beginPath();
       ctx.strokeStyle = effect.damage ? '#ff7a7a' : '#fff3b0';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 3;
       if (shooter && victim && shooter !== victim) {
         ctx.moveTo(x, y);
         ctx.lineTo(...project(victim));
@@ -1136,23 +1163,48 @@ function drawPositions(players = lastPositions) {
       ctx.stroke();
       if (effect.damage && victim) {
         const [hitX, hitY] = project(victim);
-        ctx.fillStyle = '#ff9e9e';
-        ctx.fillText(`-${effect.damage}`, hitX + 8, hitY + 16);
+        labels.push([`−${effect.damage}`, hitX + 10, hitY + 28, '#ff9696']);
       }
     }
-  }
-  function drawPlayer(player, x, y) {
-    if (x < 0 || y < 0 || x >= width || y >= height) return;
-    ctx.beginPath();
-    ctx.arc(x, y, player.steamid === playerId ? 8 : 5, 0, Math.PI * 2);
-    ctx.fillStyle = player.team_num === 3 ? '#87bfff' : '#f7be74';
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = '#101a25';
-    ctx.stroke();
-    ctx.fillStyle = '#edf6fa';
-    ctx.font = '14px Segoe UI';
-    ctx.fillText(player.name, x + 9, y - 9, Math.max(1, width - x - 12));
+    ctx.font = 'bold 17px "Segoe UI", sans-serif';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = '#0a101a';
+    for (const [text, x, y, color] of labels) {
+      const length = Math.min(155, ctx.measureText(text).width);
+      const left = Math.max(4, Math.min(x, width - length - 4));
+      const top = Math.max(18, Math.min(y, height - 6));
+      ctx.fillStyle = color;
+      ctx.strokeText(text, left, top, length);
+      ctx.fillText(text, left, top, length);
+    }
+    function drawPlayer(player, x, y) {
+      if (x < 0 || y < 0 || x >= width || y >= height) return;
+      const selected = player.steamid === playerId;
+      const color = player.team_num === 3 ? '#80beff' : '#ffc06c';
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.fillStyle = color;
+      ctx.strokeStyle = '#0a101a';
+      ctx.lineWidth = 2.5;
+      if (Number.isFinite(player.yaw)) {
+        ctx.rotate(-player.yaw * Math.PI / 180);
+        ctx.beginPath();
+        ctx.moveTo(5, -7);
+        ctx.lineTo(selected ? 25 : 18, 0);
+        ctx.lineTo(5, 7);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.arc(0, 0, selected ? 11 : 8, 0, Math.PI * 2);
+      ctx.fill();
+      if (selected) ctx.strokeStyle = '#fff';
+      ctx.stroke();
+      ctx.restore();
+      labels.push([player.name, x + 10, y - 15, selected ? '#fff' : color]);
+    }
   }
 }
 function stopRadar() {
@@ -1165,19 +1217,21 @@ function resetRadar() {
   radarEffects = [];
   radarView = undefined;
   radarAutoZoom = true;
+  $('fitRadar').disabled = true;
   stopRadar();
   $('radarTime').disabled = true;
   $('radarTime').value = 0;
   $('radarZoom').value = 1;
 }
 function radarFrame(tick) {
-  const frame = radarReplay.frames.findLast(([at]) => at <= tick) ?? radarReplay.frames[0];
   $('radarTime').value = tick;
+  const moment = radarReplay.moments.findLast(event => event.tick <= tick) || radarReplay.moments[0];
+  if (moment !== eventsForPlayer[activeEvent]) highlightEvent(eventsForPlayer.indexOf(moment));
   $('positionLabel').textContent = `Tick ${tick.toLocaleString()} · Blue CT / Amber T · Red damage`;
   radarEffects = radarReplay.events.filter(event => event.tick <= tick && event.tick > tick - 14).map(event => ({
     ...event, previous: radarReplay.frames.findLast(([at]) => at < event.tick)?.[1]
   }));
-  drawPositions(frame[1]);
+  drawPositions(radarCamera.playersAt(radarReplay.frames, tick));
 }
 $('radarTime').oninput = () => {
   stopRadar();
@@ -1188,9 +1242,10 @@ function playRadar() {
   const end = Number(control.max);
   const from = Number(control.value) === end ? Number(control.min) : Number(control.value);
   const started = performance.now();
+  const speed = Number($('radarSpeed').value);
   $('playRadar').textContent = 'Pause';
   const animate = now => {
-    const tick = Math.min(end, from + Math.floor((now - started) * 64 / 1000));
+    const tick = Math.min(end, from + Math.floor(Math.max(0, now - started) * speed * 64 / 1000));
     radarFrame(tick);
     if (tick === end) stopRadar();
     else radarAnimation = requestAnimationFrame(animate);
@@ -1201,10 +1256,28 @@ $('playRadar').onclick = () => {
   if (radarAnimation !== undefined) stopRadar();
   else if (radarReplay) playRadar();
 };
+$('radarSpeed').onchange = () => {
+  if (radarAnimation !== undefined) { stopRadar(); playRadar(); }
+};
+function highlightEvent(index) {
+  activeEvent = index;
+  $('previousEvent').disabled = index <= 0;
+  $('nextEvent').disabled = index === eventsForPlayer.length - 1;
+  const table = $('kills');
+  table.querySelector('[aria-selected=true]')?.setAttribute('aria-selected', 'false');
+  const row = table.querySelector(`[data-event-index="${index}"]`);
+  row.setAttribute('aria-selected', 'true');
+  const list = table.parentElement;
+  const bounds = list.getBoundingClientRect(), item = row.getBoundingClientRect();
+  const header = row.parentElement.querySelector('th').getBoundingClientRect().height;
+  if (item.top < bounds.top + header || item.bottom > bounds.bottom) {
+    list.scrollTop += (item.top - bounds.top) * list.clientHeight / bounds.height - list.clientHeight / 2;
+  }
+}
 async function selectEvent(index) {
   const event = eventsForPlayer[index];
   if (!event) return;
-  activeEvent = index;
+  highlightEvent(index);
   const { tick } = event;
   const demo = current.demo;
   const request = ++positionRequest;
@@ -1212,14 +1285,9 @@ async function selectEvent(index) {
   drawPositions([]);
   $('playRadar').disabled = true;
   $('positionLabel').textContent = 'Loading round replay…';
-  $('previousEvent').disabled = index <= 0;
-  $('nextEvent').disabled = index === eventsForPlayer.length - 1;
-  for (const row of $('kills').querySelectorAll('.event-row')) {
-    row.setAttribute('aria-selected', Number(row.dataset.eventIndex) === index);
-  }
   $('cinematicTick').value = tick;
   const round = event.total_rounds_played;
-  const moments = Number.isInteger(round) ? eventsForPlayer.filter(item => item.total_rounds_played === round && item.tick >= tick) : [event];
+  const moments = Number.isInteger(round) ? eventsForPlayer.slice(index).filter(item => item.total_rounds_played === round) : [event];
   const last = moments.at(-1).tick;
   const roundEnd = Number.isInteger(round) ? current.rounds.find(item => item.round === round + 1 && item.tick >= last)?.tick : undefined;
   const start = Math.max(0, tick - 3 * 64);
@@ -1228,7 +1296,7 @@ async function selectEvent(index) {
     const data = await api('/api/radar-replay?' + new URLSearchParams({ path: demo, tick, start, end: Math.max(tick, end) }));
     if (request !== positionRequest) return;
     if (!data.frames.some(([, players]) => players.length)) throw new Error('This part of the demo has no recorded player positions.');
-    radarReplay = data;
+    radarReplay = { ...data, moments };
     radarView = radarCamera.bounds(data.frames, moments, playerId);
     const control = $('radarTime');
     control.min = data.frames[0][0];
@@ -1246,6 +1314,12 @@ async function selectEvent(index) {
 }
 $('radarZoom').oninput = () => {
   radarAutoZoom = false;
+  $('fitRadar').disabled = !radarView?.focus;
+  drawPositions();
+};
+$('fitRadar').onclick = () => {
+  radarAutoZoom = true;
+  $('fitRadar').disabled = true;
   drawPositions();
 };
 $('previousEvent').onclick = () => selectEvent(activeEvent - 1);
@@ -1321,7 +1395,7 @@ function renderPlayer() {
       const heading = group.insertRow();
       heading.className = 'round-heading';
       const title = document.createElement('th');
-      title.colSpan = 3;
+      title.colSpan = 2;
       title.scope = 'rowgroup';
       title.textContent = round === null ? 'Unassigned round' : `Round ${round}`;
       heading.append(title);
@@ -1332,8 +1406,8 @@ function renderPlayer() {
     const tick = document.createElement('button');
     tick.className = 'secondary';
     tick.textContent = clockLabel(Math.max(0, event.tick - (roundStarts.get(event.total_rounds_played) ?? 0)) / 64);
-    tick.setAttribute('aria-label', `Plot positions at tick ${event.tick}${round === null ? '' : ` in round ${round}`}`);
-    tick.onclick = () => selectEvent(index);
+    tick.setAttribute('aria-label', `Replay event at ${tick.textContent}${round === null ? '' : ` in round ${round}`}`);
+    row.onclick = () => selectEvent(index);
     row.insertCell().append(tick);
     const moment = row.insertCell();
     addPlayer(moment, type === 'grenades' ? event.user_name : event.attacker_name, type === 'grenades' ? event.user_team_num : event.attacker_team_num);
@@ -1342,12 +1416,6 @@ function renderPlayer() {
       moment.append(' → ');
       addPlayer(moment, type === 'grenades' ? event.targets[0].name : event.user_name, event.user_team_num);
     }
-    const add = document.createElement('button');
-    add.className = 'secondary';
-    add.textContent = 'Add clip';
-    add.setAttribute('aria-label', `Add clip at tick ${event.tick}`);
-    add.onclick = () => createClips(event, type);
-    row.insertCell().append(add);
   }
   $('emptyEvents').hidden = events.length > 0;
   $('emptyEvents').textContent = player ? 'No matching events for this player.' : 'Select a player to browse events.';
@@ -2224,8 +2292,7 @@ for (const button of document.querySelectorAll('[data-select-all], [data-select-
 $('createPlayers').onchange = $('createPov').onchange = () => populateCreateFilters();
 $('createWeapons').onchange = () => populateCreateFilters(false);
 for (const id of ['createRounds', 'before', 'after']) $(id).onchange = refreshCreateConfirm;
-async function createClips(event, fromType = $('createType').value) {
-  const fromEvent = event !== undefined;
+async function createClips() {
   if (creatingClips) return;
   const demo = current.demo;
   const issue = $('createError');
@@ -2233,29 +2300,24 @@ async function createClips(event, fromType = $('createType').value) {
   creatingClips = true;
   refreshCreateConfirm();
   try {
-    const output = await post('/api/clips', { demo, type: fromType,
-      players: fromEvent ? [playerId] : selected('createPlayers'),
-      rounds: fromEvent ? [event.total_rounds_played + 1] : selected('createRounds').map(Number),
-      weapons: fromEvent ? [event.weapon || 'Unknown'] : selected('createWeapons'),
-      before: fromEvent ? 128 : Number($('before').value) * 64,
-      after: fromEvent ? 128 : Number($('after').value) * 64,
-      pov: fromEvent ? 'player' : $('createPov').value,
-      victimPov: !fromEvent && !$('victimPovOption').hidden && $('victimPov').checked,
-      combine: !fromEvent && !$('combineLabel').hidden && $('combine').checked });
-    if (current?.demo !== demo || (!fromEvent && !$('createDialog').open)) return;
-    const planned = output.sequences.filter(clip => !fromEvent || event.tick === clip.sourceTick);
+    const { sequences: planned } = await post('/api/clips', { demo, type: $('createType').value,
+      players: selected('createPlayers'), rounds: selected('createRounds').map(Number),
+      weapons: selected('createWeapons'), pov: $('createPov').value,
+      before: Number($('before').value) * 64, after: Number($('after').value) * 64,
+      victimPov: !$('victimPovOption').hidden && $('victimPov').checked,
+      combine: !$('combineLabel').hidden && $('combine').checked });
+    if (current?.demo !== demo || !$('createDialog').open) return;
     if (!planned.length) throw new Error('No clips match this selection.');
-    if (!fromEvent && $('replaceClips').checked) sequences = [];
+    if ($('replaceClips').checked) sequences = [];
     const number = 1 + Math.max(0, ...sequences.map(clip => Number(clip.timelineGroup?.match(/^Timeline (\d+)$/)?.[1] || 0)));
     sequences.push(...planned.map(clip => ({ ...clip,
       timelineGroup: `Timeline ${number}` + (clip.eventType === 'Victim POV' ? ' · Victims' : '') })));
-    if (!fromEvent) $('createDialog').close();
+    $('createDialog').close();
     renderSequences();
     showScreen('generator');
     message(`Added ${planned.length} clip${planned.length === 1 ? '' : 's'} to Timeline ${number}.`);
   } catch (error) {
-    if (fromEvent) message(error.message);
-    else issue.textContent = error.message;
+    issue.textContent = error.message;
   } finally { creatingClips = false; refreshCreateConfirm(); }
 }
 $('generate').onclick = () => {
@@ -2268,7 +2330,7 @@ $('generate').onclick = () => {
   $('createDialog').showModal();
 };
 $('createType').onchange = configureCreate;
-$('createConfirm').onclick = () => createClips();
+$('createConfirm').onclick = createClips;
 $('add').onclick = () => {
   sequences.push({ name: `Sequence ${sequences.length + 1}`, startTick: 0, endTick: 128,
     povSteamId: playerId });

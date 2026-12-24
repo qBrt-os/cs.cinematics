@@ -176,7 +176,7 @@ function radarReplay(demo, tick, start = Math.max(0, tick - 3 * 64), end = Math.
   const ticks = Array.from({ length: Math.floor((end - start) / step) + 1 }, (_, index) => start + index * step);
   const samples = [...new Set([...ticks, tick, end])].filter(at => at >= start && at <= end).sort((a, b) => a - b);
   const frames = new Map(samples.map(at => [at, []]));
-  for (const player of parseTicks(demo, ['X', 'Y', 'team_num', 'health'], samples)) {
+  for (const player of parseTicks(demo, ['X', 'Y', 'yaw', 'team_num', 'health'], samples)) {
     if (Number.isFinite(player.X) && Number.isFinite(player.Y) && player.health > 0) {
       frames.get(player.tick)?.push(player);
     }

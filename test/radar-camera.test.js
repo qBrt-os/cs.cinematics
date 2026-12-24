@@ -2,6 +2,15 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const radarCamera = require('../public/radar-camera');
 
+test('radar interpolates facing across 180 degrees without sliding dead or teleported players', () => {
+  const point = (steamid, X, yaw) => ({ steamid, X, Y: 2 * X, yaw });
+  const start = [point('turn', 10, 175), point('dead', 5, 0), point('jump', 0, 0)];
+  const end = [point('jump', 500, 30), point('turn', 20, -175)];
+  const frames = [[60, start], [64, end]];
+  assert.deepEqual(radarCamera.playersAt(frames, 62), [point('turn', 15, 180), start[1], start[2]]);
+  assert.equal(radarCamera.playersAt(frames, 64), end);
+});
+
 test('frames the selected player, a victim missing at the death tick, and utility locations', () => {
   const point = (steamid, X, Y) => ({ steamid, X, Y });
   const frames = [

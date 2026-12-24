@@ -4,7 +4,7 @@
 
 Select **Demo manager** in the sidebar to open the **Demo importer**. Open or remove entries under **Loaded demos**. Load a replay under **Local CS2 demos**, or select **Import from file** to copy a `.dem` into the library. **Use a file path** opens a demo in place. Click a card in the sidebar to switch demos. Previews use the map images available in your CS2 installation. Removing an entry closes its workspace and keeps its replay file and saved projects on disk.
 
-In **Players**, choose a player and select a kill, death, or utility event. The radar frames the player's movement and the remaining events in that round, then starts playback just before the selected moment. Use **Zoom** to adjust the view, or pause and scrub with the replay slider. Demos without a supported map overview still show relative player positions.
+In **Players**, click an event row to replay the action through the remaining events in that round. The white ring marks your player, arrows show facing direction and yellow pulses mark utility detonations. Change playback speed, pause or scrub to review a fight. After zooming manually, use **Fit action** to restore automatic framing. Demos without a supported map overview still show relative player positions.
 
 In **Video generator → Create clips**, choose players, event type and POV. Only matching rounds appear. A badge like **R10 ×3** means three events match across the selected players before grouping. Filter by weapon or utility to narrow the list.
 

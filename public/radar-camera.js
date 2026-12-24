@@ -9,6 +9,21 @@ function includeRadarPoint(bounds, X, Y) {
 }
 
 const radarCamera = {
+  playersAt(frames, tick) {
+    const index = Math.max(0, frames.findLastIndex(([at]) => at <= tick));
+    const [start, players] = frames[index];
+    if (tick <= start || !frames[index + 1]) return players;
+    const [end, next] = frames[index + 1];
+    const t = (tick - start) / (end - start);
+    return players.map(player => {
+      const other = next.find(item => item.steamid === player.steamid);
+      // Hold the last position across deaths and teleports.
+      if (!other || Math.hypot(other.X - player.X, other.Y - player.Y) > 128) return player;
+      const turn = ((other.yaw - player.yaw + 540) % 360) - 180;
+      return { ...player, X: player.X + t * (other.X - player.X), Y: player.Y + t * (other.Y - player.Y),
+        yaw: Number.isFinite(turn) ? player.yaw + t * turn : player.yaw };
+    });
+  },
   bounds(frames, moments, playerId) {
     let world, focus;
     for (const [, players] of frames) {
