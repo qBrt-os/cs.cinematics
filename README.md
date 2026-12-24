@@ -6,9 +6,12 @@ Browse kills and utility plays in CS2 demos and replay them on the radar. Render
 
 ## Quick start
 
-1. Install [Node.js 24 or newer](https://nodejs.org/en/download).
-2. Double-click [Setup Cinematics.cmd](Setup%20Cinematics.cmd) and wait for setup to finish.
-3. Double-click [Start Cinematics.cmd](Start%20Cinematics.cmd). Keep the launcher open while you work.
+1. On Windows 10 or 11 x64, install [Node.js 24 or newer](https://nodejs.org/en/download).
+2. [Download and extract the ZIP](https://github.com/qBrt-os/cs.cinematics/archive/refs/heads/main.zip) or clone the repository.
+3. Double-click [Setup Cinematics.cmd](Setup%20Cinematics.cmd) and wait for setup to finish.
+4. Double-click [Start Cinematics.cmd](Start%20Cinematics.cmd). Keep the launcher open while you work.
+
+**To update**, close cs.cinematics and CS2, then run **Setup Cinematics.cmd** again. Setup checks GitHub for changes and updates capture tools as needed. Start skips the update check. [Updating older installs and troubleshooting](docs/setup.md#updates)
 
 For demo analysis and clip planning only, run `npm.cmd install` and then `npm.cmd start`. Game capture requires CS2 and the capture tools.
 

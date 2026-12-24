@@ -9,6 +9,17 @@ cs.cinematics runs on Windows x64 with Node.js 24 or newer. [Node.js downloads](
 
 For local demo import and clip planning, `npm.cmd install` is sufficient. CS2 supplies the installed replay library and map overviews. Capture requires CS2 and HLAE. MP4 capture, input overlays, and the Cinematic editor also use FFmpeg.
 
+## Updates
+
+Close cs.cinematics and CS2, then run **Setup Cinematics.cmd**. Setup checks the official GitHub `main` branch before running the installer. If GitHub is unavailable, setup continues with local files. Missing tools and dependencies may still need internet access.
+
+- **Git** — Setup fast-forwards clean checkouts of `main` with the official repository as `origin`. It skips local edits, other branches and diverged history. For a version from before the updater, run `git pull --ff-only` once first.
+- **ZIP** — Run Setup while online after extracting the latest ZIP. It verifies the files against GitHub and saves their identifiers in `.tools/zip-files.json`. Later runs download only changed files and back up replaced or removed files under `.tools/`. Setup skips the update if it detects edits or cannot verify the initial copy.
+
+For an older or unverifiable ZIP, extract a fresh copy into a new folder. Copy your `projects` and `renders` folders across and keep the original until you have checked your work. If Windows blocks the downloaded PowerShell script, check that the ZIP came from the official repository, then right-click the ZIP, select **Properties → Unblock** and extract it again.
+
+Setup verifies the portable FFmpeg and FFprobe binaries against the pinned build. It backs up an outdated copy before replacing it. Custom tool paths are left alone.
+
 ## Download demos
 
 Run setup once to install [boiler-writter](https://github.com/akiver/boiler-writter/releases/tag/v1.7.0). Sign in to the Steam desktop client, close CS2, then choose **Demo manager → Valve demos → Refresh matches**. Steam may briefly show CS2 as running. cs.cinematics looks up player names and avatars on Steam Community.

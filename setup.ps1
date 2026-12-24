@@ -39,6 +39,13 @@ function Test-Ffmpeg($exe) {
         (Test-Path -LiteralPath (Join-Path (Split-Path -Parent $exe) 'ffprobe.exe') -PathType Leaf)
 }
 
+function Test-PortableFfmpeg($folder) {
+    $exe = Join-Path $folder 'bin\ffmpeg.exe'
+    (Test-Ffmpeg $exe) -and
+        (Get-FileHash -LiteralPath $exe).Hash -eq '1326DDE4C84FF1F96FE6B8916C5BED29E163E9B5DCCF995F6F3DB069D143EC5E' -and
+        (Get-FileHash -LiteralPath (Join-Path $folder 'bin\ffprobe.exe')).Hash -eq 'B49CCC7C6547B141AD5A2F6EC69CC04323D7133D7704D70B331B904C63EECB07'
+}
+
 if (!(Get-Command node.exe -ErrorAction SilentlyContinue) -or !(Get-Command npm.cmd -ErrorAction SilentlyContinue)) {
     throw 'Install Node.js 24 or newer from https://nodejs.org/en/download, then run Setup Cinematics.cmd again.'
 }
@@ -99,12 +106,12 @@ try {
         Install-ToolFolder $stagedPov $pov
     }
 
-    if (!$env:CINEMATICS_FFMPEG -and !(Test-Ffmpeg (Join-Path $ffmpeg 'bin\ffmpeg.exe'))) {
+    if (!$env:CINEMATICS_FFMPEG -and !(Test-PortableFfmpeg $ffmpeg)) {
         $ffmpegVersion = 'ffmpeg-8.1.2-essentials_build'
         Expand-VerifiedArchive "https://github.com/GyanD/codexffmpeg/releases/download/8.1.2/$ffmpegVersion.zip" `
             'db580001caa24ac104c8cb856cd113a87b0a443f7bdf47d8c12b1d740584a2ec' $staging
         $stagedFfmpeg = Join-Path $staging $ffmpegVersion
-        if (!(Test-Ffmpeg (Join-Path $stagedFfmpeg 'bin\ffmpeg.exe'))) { throw 'The FFmpeg archive did not contain the expected files.' }
+        if (!(Test-PortableFfmpeg $stagedFfmpeg)) { throw 'The FFmpeg binaries did not match the expected build.' }
         Install-ToolFolder $stagedFfmpeg $ffmpeg
     }
 

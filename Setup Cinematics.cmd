@@ -1,6 +1,12 @@
 @echo off
 setlocal
-powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File "%~dp0setup.ps1"
-set "setup_status=%ERRORLEVEL%"
-pause
-exit /b %setup_status%
+pushd "%~dp0" || exit /b 1
+(
+  where.exe /q node.exe
+  if not errorlevel 1 (
+    node.exe src/update.js || (pause & exit /b 1)
+  )
+  powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File "setup.ps1" || (pause & exit /b 1)
+  pause
+  exit /b 0
+)
