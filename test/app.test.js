@@ -6,6 +6,7 @@ const os = require('node:os');
 const { captureCommands, captureSessions, hudCommands, radarCommands, killfeedCommands, deathNoticeLifetime, depthOfFieldCommands, velocitySamples } = require('../src/render');
 const path = require('node:path');
 const { attachUtilityTargets, planClips } = require('../src/demo');
+const clipEvents = require('../public/clip-events');
 const { ffmpegOptions, cs2LaunchOptions, appearanceCommands, validAppearance } = require('../src/capture-options');
 const { installSkybox, listSkyboxes } = require('../src/skyboxes');
 const inputOverlay = require('../public/input-overlay');
@@ -702,6 +703,22 @@ test('clip creation uses enemy POV for kills and ends full rounds when the selec
   assert.throws(() => planClips(demo, { ...options, type: 'kills', pov: 'player', weapons: [] }));
   const [round] = planClips(demo, { ...options, type: 'rounds', pov: 'player' });
   assert.deepEqual([round.startTick, round.endTick, round.povSteamId], [0, 320, player]);
+});
+
+test('round picker counts individual events across players and excludes unavailable POVs', () => {
+  const a = '76561199236203064', b = '76561199236203065', c = '76561199236203066';
+  const demo = { deaths: [
+    { total_rounds_played: 2, attacker_steamid: a, user_steamid: c, weapon: 'ak47' },
+    { total_rounds_played: 2, attacker_steamid: b, user_steamid: a, weapon: 'awp' },
+    { total_rounds_played: 3, attacker_steamid: a, user_steamid: a },
+    { total_rounds_played: 4, user_steamid: b },
+  ] };
+  const rounds = (type, players, pov) => clipEvents(demo, type, players, pov).map(item => item.round);
+  assert.deepEqual(rounds('kills', [a, b], 'player'), [3, 3]);
+  assert.deepEqual(rounds('kills', [c], 'player'), []);
+  assert.deepEqual(rounds('deaths', [b], 'player'), [5]);
+  assert.deepEqual(rounds('deaths', [b], 'enemy'), []);
+  assert.deepEqual(rounds('kills', [], 'player'), []);
 });
 
 test('action grouping uses the padded gap, with the same round and POV', () => {

@@ -68,8 +68,11 @@
   #createDialog .filter-tools { margin: 0 }
   #createDialog .checks label { background: var(--raised); min-height: 28px; overflow-wrap: anywhere }
   #createDialog .checks label:has(:checked) { background: var(--selected); color: var(--ink) }
-  #createRounds { display: grid; grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)) }
-  #createRounds label { justify-content: center; padding-inline: 2px }
+  #createRounds { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); max-height: 166px }
+  #createRounds label { font-variant-numeric: tabular-nums; padding-inline: 5px }
+  #createRounds small { margin-left: auto; background: var(--accent); color: #101010; border-radius: 5px; padding: 1px 5px; font-weight: 600 }
+  #createRounds:empty { display: block; color: var(--muted); font-size: 13px }
+  #createRounds:empty::before { content: 'No matching rounds' }
   .checks input, .check input { margin: 0; flex: none; width: 15px; height: 15px }
   input::placeholder { color: var(--muted); opacity: 1 }
   dialog::backdrop { background: #000c }
@@ -941,6 +944,7 @@
   <p id="groupError" role="status"></p>
   <div class="row actions"><label>Apply to<select id="groupScope"></select></label><div class="row"><button class="secondary" data-close="groupDialog">Cancel</button><button id="confirmGroup">Apply settings</button></div></div>
 </dialog>
+<script src="/clip-events.js"></script>
 <script src="/input-overlay.js"></script>
 <script src="/radar-camera.js"></script>
 <script>
@@ -2150,50 +2154,72 @@ function refreshCreateConfirm() {
   const type = $('createType').value;
   let hint = '';
   if (!selected('createPlayers').length) hint = 'Select a player.';
-  else if (!selected('createRounds').length) hint = 'Select at least one round.';
+  else if (!$('createRounds').childElementCount && !$('createWeapons').childElementCount) hint = 'No matching events for this selection.';
   else if (type !== 'rounds' && !selected('createWeapons').length) {
     hint = type === 'grenades' ? 'Select a utility type.' : 'Select a weapon.';
-  } else if (!$('before').validity.valid || !$('after').validity.valid) hint = 'Enter whole seconds from 0 to 1500.';
+  } else if (!selected('createRounds').length) hint = 'Select at least one round.';
+  else if (!$('before').validity.valid || !$('after').validity.valid) hint = 'Enter whole seconds from 0 to 1500.';
   $('createHint').textContent = hint;
   $('createConfirm').disabled = creatingClips || Boolean(hint);
 }
-function populateWeapons() {
+function populateCreateFilters(updateWeapons = true) {
   const type = $('createType').value;
-  const players = new Set(selected('createPlayers'));
-  const source = type === 'rounds' ? [] : type === 'grenades' ? current.grenades : current.deaths;
-  const weapons = [...new Set(source.filter(event => players.has(type === 'kills' ? event.attacker_steamid : event.user_steamid) &&
-    (type !== 'kills' || event.attacker_steamid !== event.user_steamid) &&
-    (type !== 'grenades' || $('createPov').value === 'player' || event.targets?.length)).map(event => event.weapon || 'Unknown'))].sort();
-  $('weaponLegend').textContent = type === 'grenades' ? 'Utility types' : 'Weapons';
-  checks($('createWeapons'), weapons.map(weapon => [weapon, weapon]), weapons);
+  const played = new Set(current.rounds.map(item => item.round));
+  const events = clipEvents(current, type, selected('createPlayers'), $('createPov').value)
+    .filter(item => played.has(item.round));
+  if (updateWeapons) {
+    const weapons = type === 'rounds' ? [] : [...new Set(events.map(item => item.weapon))].sort();
+    $('weaponLegend').textContent = type === 'grenades' ? 'Utility types' : 'Weapons';
+    checks($('createWeapons'), weapons.map(weapon => [weapon, weapon]), weapons);
+  }
+  const weapons = new Set(selected('createWeapons'));
+  const counts = new Map();
+  for (const { round, weapon } of events) {
+    if (type === 'rounds' || weapons.has(weapon)) counts.set(round, (counts.get(round) || 0) + 1);
+  }
+  const rounds = $('createRounds');
+  const entries = [...counts.keys()].sort((a, b) => a - b).map(round => [round, 'R' + round]);
+  checks(rounds, entries, selected('createRounds'));
+  for (const input of rounds.querySelectorAll('input')) {
+    const count = counts.get(Number(input.value));
+    if (count < 2 || type === 'rounds') continue;
+    const badge = document.createElement('small');
+    badge.textContent = '×' + count;
+    input.parentElement.append(badge);
+    input.setAttribute('aria-label', `Round ${input.value}, ${count} matching events`);
+  }
+  for (const button of rounds.closest('fieldset').querySelectorAll('button')) button.disabled = !entries.length;
+  $('createError').textContent = '';
   refreshCreateConfirm();
 }
 function configureCreate() {
   const type = $('createType').value;
   const onePlayer = type === 'rounds';
   const checked = selected('createPlayers');
-  for (const input of $('createPlayers').querySelectorAll('input')) {
+  const inputs = $('createPlayers').querySelectorAll('input');
+  for (const input of inputs) {
+    input.checked = false;
     input.type = onePlayer ? 'radio' : 'checkbox';
     input.name = 'createPlayer';
-    input.checked = (onePlayer ? checked.slice(0, 1) : checked).includes(input.value);
   }
+  for (const input of inputs) input.checked = onePlayer ? input.value === checked[0] : checked.includes(input.value);
   $('allPlayers').hidden = onePlayer;
   $('createPov').disabled = onePlayer;
   $('createPov').value = onePlayer ? 'player' : (preferences.createPov || 'player');
   $('weaponFilter').hidden = onePlayer;
   $('combineLabel').hidden = !['kills', 'deaths'].includes(type);
-  populateWeapons();
+  populateCreateFilters();
 }
 for (const button of document.querySelectorAll('[data-select-all], [data-select-none]')) {
   button.onclick = () => {
     const target = button.dataset.selectAll || button.dataset.selectNone;
     for (const input of $(target).querySelectorAll('input')) input.checked = Boolean(button.dataset.selectAll);
-    if (target === 'createPlayers') populateWeapons();
-    else refreshCreateConfirm();
+    $(target).dispatchEvent(new Event('change'));
   };
 }
-$('createPlayers').onchange = populateWeapons;
-for (const id of ['createRounds', 'createWeapons', 'before', 'after']) $(id).onchange = refreshCreateConfirm;
+$('createPlayers').onchange = $('createPov').onchange = () => populateCreateFilters();
+$('createWeapons').onchange = () => populateCreateFilters(false);
+for (const id of ['createRounds', 'before', 'after']) $(id).onchange = refreshCreateConfirm;
 async function createClips(event, fromType = $('createType').value) {
   const fromEvent = event !== undefined;
   if (creatingClips) return;
@@ -2229,14 +2255,13 @@ async function createClips(event, fromType = $('createType').value) {
 $('generate').onclick = () => {
   const ids = current.players.filter(player => /^\d{17}$/.test(player.steamid));
   checks($('createPlayers'), ids.map(player => [player.steamid, player.name]), [playerId || ids[0]?.steamid]);
-  checks($('createRounds'), [...new Set(current.rounds.map(round => round.round).filter(Number.isInteger))].map(round => [round, String(round)]));
+  $('createRounds').replaceChildren();
   $('replaceClips').checked = false;
   configureCreate();
   $('createError').textContent = '';
   $('createDialog').showModal();
 };
 $('createType').onchange = configureCreate;
-$('createPov').onchange = () => { if ($('createType').value === 'grenades') populateWeapons(); };
 $('createConfirm').onclick = () => createClips();
 $('add').onclick = () => {
   sequences.push({ name: `Sequence ${sequences.length + 1}`, startTick: 0, endTick: 128,

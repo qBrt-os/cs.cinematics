@@ -449,7 +449,7 @@ async function request(req, res) {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': html.length });
       return res.end(html);
     }
-    if (req.method === 'GET' && ['/input-overlay.js', '/radar-camera.js', '/downloads.js', '/cinematics.svg'].includes(url.pathname)) {
+    if (req.method === 'GET' && ['/clip-events.js', '/input-overlay.js', '/radar-camera.js', '/downloads.js', '/cinematics.svg'].includes(url.pathname)) {
       const asset = fs.readFileSync(path.join(__dirname, 'public', path.basename(url.pathname)));
       const type = url.pathname.endsWith('.svg') ? 'image/svg+xml' : 'text/javascript; charset=utf-8';
       res.writeHead(200, { 'Content-Type': type, 'Content-Length': asset.length });

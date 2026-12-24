@@ -1,4 +1,5 @@
 const fs = require('node:fs');
+const clipEvents = require('../public/clip-events');
 const { parseHeader, parsePlayerInfo, parseEvents, parseTicks } = require('@laihoe/demoparser2');
 
 const grenadeNames = { hegrenade_detonate: 'HE grenade', flashbang_detonate: 'Flashbang',
@@ -123,37 +124,23 @@ function planClips(demo, { type, players, rounds, weapons, before, after, pov, c
       (type === 'rounds' && (players.length !== 1 || pov === 'enemy'))) {
     throw new Error('Select players, rounds, and applicable events, and check the clip timing.');
   }
-  const ids = new Set(players);
-  const inRound = round => rounds.includes(round);
-  const eligible = event => inRound(event.total_rounds_played + 1) && weapons.includes(event.weapon || 'Unknown');
+  const events = clipEvents(demo, type, players, pov).filter(item => rounds.includes(item.round));
   let clips;
   if (type === 'rounds') {
     const [id] = players;
-    clips = demo.roundStarts.flatMap(start => {
-      const round = start.total_rounds_played + 1;
-      if (!inRound(round)) return [];
-      const end = demo.rounds.find(event => event.round === round && event.tick > start.tick);
-      if (!end) return [];
+    clips = events.map(({ event: start, round, end }) => {
       const death = demo.deaths.find(event => event.tick >= start.tick && event.tick <= end.tick && event.user_steamid === id);
-      return [{ name: `Round ${round} · ${demo.players.find(player => player.steamid === id)?.name || 'Player'}`,
+      return { name: `Round ${round} · ${demo.players.find(player => player.steamid === id)?.name || 'Player'}`,
         startTick: start.tick - before, endTick: (death?.tick ?? end.tick) + after, povSteamId: id,
-        sourceTick: start.tick, eventType: 'Round', round }];
+        sourceTick: start.tick, eventType: 'Round', round };
     });
   } else {
-    const events = (type === 'grenades' ? demo.grenades : demo.deaths).filter(event => eligible(event) &&
-      ids.has(type === 'kills' ? event.attacker_steamid : event.user_steamid) &&
-      (type !== 'kills' || event.attacker_steamid !== event.user_steamid));
-    clips = events.flatMap(event => {
-      const original = type === 'kills' ? event.attacker_steamid : event.user_steamid;
-      const enemy = type === 'kills' ? event.user_steamid : type === 'deaths' ? event.attacker_steamid : event.targets?.[0]?.steamid;
-      const povSteamId = pov === 'enemy' ? enemy : original;
-      if (!/^\d{17}$/.test(povSteamId || '')) return [];
+    clips = events.filter(item => weapons.includes(item.weapon)).map(({ event, round, povSteamId }) => {
       const eventType = type === 'kills' ? 'Kill' : type === 'deaths' ? 'Death' : 'Grenade';
-      const round = Number.isInteger(event.total_rounds_played) ? event.total_rounds_played + 1 : undefined;
       const subject = type === 'kills' ? event.attacker_name : event.user_name;
-      return [{ name: [round && `R${round}`, subject, event.weapon || eventType].filter(Boolean).join(' · '),
+      return { name: [`R${round}`, subject, event.weapon || eventType].filter(Boolean).join(' · '),
         startTick: event.tick - before, endTick: event.tick + after, povSteamId, sourceTick: event.tick,
-        eventType, round }];
+        eventType, round };
     });
     if (combine && type !== 'grenades') clips = mergeCloseClips(clips);
   }

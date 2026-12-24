@@ -6,7 +6,9 @@ Select **Demo manager** in the sidebar to open the **Demo importer**. Open or re
 
 In **Players**, choose a player and select a kill, death, or utility event. The radar frames the player's movement and the remaining events in that round, then starts playback just before the selected moment. Use **Zoom** to adjust the view, or pause and scrub with the replay slider. Demos without a supported map overview still show relative player positions.
 
-In **Video generator → Create clips**, choose players, rounds, event types, timing, and POV. Nearby kills and deaths with the same POV can be grouped within a round. Full-round clips start after freeze time and end when the player dies or the round ends. Use the timeline or clip table to edit or merge compatible clips. Apply clip settings to selected clips, a group, or the whole project.
+In **Video generator → Create clips**, choose players, event type and POV. Only matching rounds appear. A badge like **R10 ×3** means three events match across the selected players before grouping. Filter by weapon or utility to narrow the list.
+
+Nearby kills and deaths with the same POV can be grouped within a round. Full-round clips start after freeze time and end when the player dies or the round ends. Use the timeline or clip table to edit or merge compatible clips. Apply clip settings to selected clips, a group, or the whole project.
 
 ## Rendering and the queue
 
