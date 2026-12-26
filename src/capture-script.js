@@ -2,6 +2,7 @@
 {
   let index = 0;
   let clip = capture.clips[index];
+  if (capture.clips.some(c => c.killfeedStyle?.noShadow || c.killfeedStyle?.noBlur)) watchNotices();
   let phase = 'loading';
   // Warm up the initial playback before its first seek, without running past a nearby clip's preroll.
   const initialSeekTick = Math.min(Math.max(64, capture.warmup + 1), Math.max(1, clip.startTick - capture.warmup));
@@ -115,6 +116,7 @@
   mirv.events.recordEnd.on('cinematics', () => { if (phase === 'closing') stopped = true; });
   mirv.events.clientFrameStageNotify.on('cinematics', ({ isBefore }) => {
     if (isBefore || phase === 'done') return;
+    if (noticesChanged) styleNotices(clip.killfeedStyle);
     if (phase === 'closing') {
       const elapsed = Date.now() - closeAt;
       if (stopped && elapsed >= 1000) next(mirv.getDemoTick());
@@ -172,6 +174,7 @@
         mirv.exec('spec_player ' + playerIndex);
         if (clip.nativeHud) mirv.exec('spec_mode 2');
         applySpectatorEffects(clip.spectatorEffects);
+        styleNotices(clip.killfeedStyle);
         for (const command of clip.cameraCommands) {
           const [name, value] = command.split(' ');
           const depthOfField = name.startsWith('r_dof_override');
@@ -195,8 +198,8 @@
       }
     }
     if (phase === 'ready' && clip.nativeHud && !nativeHudEnabled && tick < clip.endTick) {
-      mirv.exec('mirv_pov_voice off');
-      mirv.exec('mirv_pov 1');
+      mirv.exec('mirv_pov_mod_voice off');
+      mirv.exec('mirv_pov_mod 1');
       run(clip.radarCommands);
       run(capture.hidePlaybackHud);
       nativeHudEnabled = true;

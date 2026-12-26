@@ -27,7 +27,7 @@ function toolPaths(settings) {
   return {
     cs2Path: process.env.CINEMATICS_CS2 || settings.cs2Path || defaultGame,
     ffmpegPath: process.env.CINEMATICS_FFMPEG || settings.ffmpegPath || path.join(workspace, '.tools', 'ffmpeg', 'bin', 'ffmpeg.exe'),
-    hlaePath: process.env.CINEMATICS_HLAE || settings.hlaePath || path.join(workspace, '.tools', 'hlae-2.193.2', 'HLAE.exe'),
+    hlaePath: process.env.CINEMATICS_HLAE || settings.hlaePath || path.join(workspace, '.tools', 'hlae-2.194.0', 'HLAE.exe'),
   };
 }
 

@@ -11,7 +11,7 @@ const { renderClips, renderOverlay, configureGraphicsSession, cinematicSession, 
 const { analyzeDemo, demoDuration, planClips, positionsAt, radarReplay } = require('./src/demo');
 const { createDemoLibrary } = require('./src/demo-library');
 const { recentMatches, steamProfiles, downloadReplay } = require('./src/match-download');
-const { createMapReader } = require('./src/maps');
+const { createGameReader } = require('./src/maps');
 const { ffmpegOptions, cs2LaunchOptions, validAppearance, appearanceKeys } = require('./src/capture-options');
 const { listSkyboxes, skyboxPreview, installSkybox } = require('./src/skyboxes');
 const { readAppSettings, saveAppSettings, checkTools, toolPaths, activeToolPaths } = require('./src/app-settings');
@@ -21,7 +21,7 @@ const { videoFile, validGraphicsName, validGraphicsVideo, readGraphicsConfigs, s
 
 const gameDir = path.resolve(path.dirname(activeToolPaths.cs2Path), '..', '..', 'csgo');
 const replayDir = path.join(gameDir, 'replays');
-const readMap = createMapReader(gameDir);
+const { readMap, readNoticeIcon } = createGameReader(gameDir);
 const projectDir = path.join(__dirname, 'projects');
 const importDir = path.join(projectDir, 'replays');
 const demoLibrary = createDemoLibrary(path.join(projectDir, 'demo-library.data'), importDir, [replayDir, gameDir]);
@@ -537,6 +537,13 @@ async function request(req, res) {
         throw error;
       }
     }
+    if (req.method === 'GET' && url.pathname === '/api/notice-icon') {
+      const icon = readNoticeIcon(url.searchParams.get('name'));
+      if (!icon) return json(res, 404, { error: 'Kill feed icon unavailable' });
+      res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'",
+        'Cache-Control': 'private, max-age=3600' });
+      return res.end(icon);
+    }
     if (req.method === 'GET' && url.pathname === '/api/map-image') {
       const type = url.searchParams.get('type');
       const assets = readMap(url.searchParams.get('map'));
@@ -665,7 +672,8 @@ async function request(req, res) {
       const look = visualPreset && fs.existsSync(presetsFile) ? new Map(readJson(presetsFile)).get(visualPreset) : undefined;
       if (visualPreset && (!look || !validAppearance(look))) throw new Error('Saved visuals are unavailable.');
       const { povSteamId, permanentDeathNotices, hideAssists, muteMusic, muteVoiceChat, muteGameCallouts, killfeedPlayerIds } = input;
-      const clip = { povSteamId, permanentDeathNotices, hideAssists, muteMusic, muteVoiceChat, muteGameCallouts, killfeedPlayerIds };
+      const clip = { povSteamId, permanentDeathNotices, hideAssists, muteMusic, muteVoiceChat, muteGameCallouts, killfeedPlayerIds,
+        killfeedStyle: input.killfeedStyle };
       if (!validClipOptions(clip)) throw new Error('Invalid Cinematic capture options.');
       const video = graphicsVideo(settings.graphicsProfile);
       const id = randomUUID();

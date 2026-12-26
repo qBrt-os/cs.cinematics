@@ -53,12 +53,12 @@ node.exe -e "if (Number(process.versions.node.split('.')[0]) < 24) process.exitC
 if ($LASTEXITCODE -ne 0) { throw 'Upgrade to Node.js 24 or newer, then run Setup Cinematics.cmd again.' }
 
 $toolsDir = Join-Path $PSScriptRoot '.tools'
-$stock = Join-Path $toolsDir 'hlae-2.193.2'
-$pov = Join-Path $toolsDir 'hlae-pov-2.193.2'
+$stock = Join-Path $toolsDir 'hlae-2.194.0'
+$pov = Join-Path $toolsDir 'hlae-pov-2.194.0'
 $ffmpeg = Join-Path $toolsDir 'ffmpeg'
 $boiler = Join-Path $toolsDir 'boiler-writter-1.7.0'
 $povHook = Join-Path $pov 'x64\AfxHookSource2.dll'
-$povHookHash = '6c62555f26d7158bff334be7a977dbc4966ce6f500ef210bd08951c4696d937a'
+$povHookHash = 'b84654f847189720acbc436c6ee4d9817024875672835a4ef9fb369e05f56301'
 $staging = $null
 
 Push-Location -LiteralPath $PSScriptRoot
@@ -86,8 +86,8 @@ try {
 
     if (!(Test-Hlae $stock)) {
         $stagedStock = Join-Path $staging 'stock'
-        Expand-VerifiedArchive 'https://github.com/advancedfx/advancedfx/releases/download/v2.193.2/hlae_2_193_2.zip' `
-            '44eec643c4abbe2965b17a0b5e0a9afce5cb77f437b1907a5dd359c021e0dd86' $stagedStock
+        Expand-VerifiedArchive 'https://github.com/advancedfx/advancedfx/releases/download/v2.194.0/hlae_2_194_0.zip' `
+            '82c3d4649ffcf9de93e1bc266061299280489ff465f9f2e6a38ac1877386eda1' $stagedStock
         if (!(Test-Hlae $stagedStock)) { throw 'The HLAE archive did not contain the expected files.' }
         Install-ToolFolder $stagedStock $stock
     }
@@ -96,9 +96,9 @@ try {
         (Get-FileHash -LiteralPath $povHook -Algorithm SHA256).Hash -ne $povHookHash) {
         $stagedPov = Join-Path $staging 'pov'
         Copy-Item -LiteralPath $stock -Destination $stagedPov -Recurse
-        $povRelease = 'prerelease-117-d55492019e789e957f5fac43214a763e44c20f43'
-        Expand-VerifiedArchive "https://github.com/WangChuDi/advancedfx/releases/download/$povRelease/AfxHookSource2-d55492019e78-windows-x64.zip" `
-            '466ee5c6b657245363314dacfc6ff6585b773cc821d41da7618309a405501d29' (Join-Path $stagedPov 'x64')
+        $povRelease = 'prerelease-120-9d808505d42a7c1383c8a071fe14283b6bc81c57'
+        Expand-VerifiedArchive "https://github.com/WangChuDi/advancedfx/releases/download/$povRelease/AfxHookSource2-9d808505d42a-windows-x64.zip" `
+            '92ae295bd9e4fb29fcbf88e96b4284e0d4d91a8bf14e73645216b07d5e4f924a' (Join-Path $stagedPov 'x64')
         $stagedHook = Join-Path $stagedPov 'x64\AfxHookSource2.dll'
         if ((Get-FileHash -LiteralPath $stagedHook -Algorithm SHA256).Hash -ne $povHookHash) {
             throw 'The installed DLL did not match the expected Native player HUD hook.'

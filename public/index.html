@@ -86,6 +86,27 @@
   .checks label { padding: 2px 7px; background: var(--inset); border-radius: 4px }
   .killfeed-picker .row { align-items: center; justify-content: space-between; margin-bottom: 8px }
   .killfeed-picker .checks { max-height: 126px }
+  .notice-button { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100% }
+  .notice-button small { font-weight: 400 }
+  #cineNoticeStyle { margin-top: 8px }
+  #noticeDialog { width: min(640px, calc(100% - 24px)) }
+  #noticePreview { border-radius: 8px; background: #69655b center / cover; min-height: 148px; padding: 16px; display: flex; flex-direction: column; align-items: flex-end; gap: 4px }
+  #noticePreview > div { display: flex; align-items: center; gap: 9px; padding: 4px 10px; border-radius: 4px; font-weight: 800; color: white; background: var(--background); text-shadow: var(--shadow); backdrop-filter: var(--blur) }
+  #noticePreview > div:last-child { background: var(--backgroundLocal); border: 2px solid var(--borderColor) }
+  #noticePreview b { color: var(--ctColor) }
+  #noticePreview strong { color: var(--tColor) }
+  #noticePreview img { height: 24px; filter: brightness(0) invert(1) }
+  #noticePreview img + img { margin-left: -6px }
+  .notice-columns { display: grid; grid-template-columns: 2fr 3fr; gap: 20px; margin-block: 16px }
+  .notice-columns .stack { align-content: start }
+  .notice-color { display: grid; grid-template-columns: 38px minmax(86px, 1fr); gap: 6px; align-items: center }
+  .notice-color input { width: 100%; min-width: 0 }
+  .notice-color input[type=color] { height: 36px; padding: 3px; cursor: pointer }
+  .notice-color label { grid-column: 1 / -1; display: flex; justify-content: space-between }
+  #noticeSurfaces .notice-color { grid-template-columns: 38px minmax(86px, 1fr) minmax(64px, 1.35fr) }
+  .notice-color input[type=range] { padding: 0; margin: 0; accent-color: var(--accent) }
+  #resetNotice { margin-right: auto }
+  @media (max-width: 570px) { .notice-columns { grid-template-columns: 1fr } }
   input[type=checkbox], input[type=radio] { min-height: 0; accent-color: var(--accent) }
   .row { display: flex; gap: 12px; align-items: end; flex-wrap: wrap }
   label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; color: var(--body); font-size: 13px }
@@ -744,7 +765,7 @@
           <fieldset id="cineNoticeOptions" class="stretch" hidden><legend>Death notices</legend><div class="setting-checks">
             <label class="check"><input id="cinematicHideAssists" type="checkbox"> Hide assists</label>
             <label class="check"><input id="cinematicPermanentDeathNotices" type="checkbox"> Round long death notices</label>
-          </div></fieldset>
+          </div><button type="button" class="secondary notice-button" id="cineNoticeStyle">Kill feed appearance</button></fieldset>
           <div id="cinematicKillfeed" class="stretch" hidden></div>
           <fieldset class="stretch"><legend>Audio</legend><div class="setting-checks">
             <label class="check"><input id="cinematicAudio" type="checkbox" checked> Record game audio</label>
@@ -894,6 +915,22 @@
     </div>
   </div>
   <div class="row"><button data-close="overlayDialog">Done</button></div>
+</dialog>
+<dialog id="noticeDialog" aria-labelledby="noticeTitle">
+  <h2 id="noticeTitle">Kill feed appearance</h2>
+  <div id="noticePreview" aria-label="Sample death notices">
+    <div><b>Player 2</b><img loading="lazy" src="/api/notice-icon?name=awp" alt="AWP"><strong>Player 1</strong></div>
+    <div><strong>Player 1</strong><img loading="lazy" src="/api/notice-icon?name=ak47" alt="AK-47"><img loading="lazy" src="/api/notice-icon?name=icon_headshot" alt="Headshot"><b>Player 2</b></div>
+  </div>
+  <div class="notice-columns">
+    <div class="stack"><div class="stack" id="noticeTeams"></div>
+      <label class="check"><input id="noticeBlur" type="checkbox"> Disable background blur</label>
+      <label class="check"><input id="noticeShadow" type="checkbox"> Disable name shadows</label>
+    </div>
+    <div class="stack" id="noticeSurfaces"></div>
+  </div>
+  <div class="row"><button class="secondary" id="resetNotice">Reset to game defaults</button>
+    <button class="secondary" data-close="noticeDialog">Cancel</button><button id="applyNotice">Apply</button></div>
 </dialog>
 <dialog id="skyboxDialog" aria-labelledby="skyboxTitle">
   <h2 id="skyboxTitle">Skybox gallery</h2>
@@ -1488,6 +1525,7 @@ function renderSequences() {
 }
 const clipGroup = clip => clip.timelineGroup || 'Manual / imported';
 function clipSetting(clip, key) {
+  if (key === 'killfeedStyle') return JSON.stringify(clip[key] ?? null);
   if (key === 'hudMode') return clip.hudMode ?? 'demo';
   if (key === 'killfeedPlayerIds') return [...new Set(clip[key])].sort().join();
   return clip[key];
@@ -1630,6 +1668,7 @@ const clipFields = [
   { area: 'Interface', key: 'utilityTrails', label: 'Utility trails', checkbox: true },
   { area: 'Interface', key: 'hideMatchEnd', label: 'Hide end-of-match lineup', checkbox: true },
   { area: 'Interface', key: 'hideAssists', label: 'Hide assists', checkbox: true },
+  { area: 'Interface', key: 'killfeedStyle', label: 'Kill feed appearance' },
   { area: 'Interface', radar: true, key: 'radarZoom', label: 'Radar zoom (0.25–1)', min: 0.25, max: 1, step: 0.01 },
   { area: 'Interface', radar: true, key: 'radarSize', label: 'Radar size (0.8–1.3)', min: 0.8, max: 1.3, step: 0.01 },
   { area: 'Interface', radar: true, key: 'radarCentered', label: 'Always center player', checkbox: true, inherit: true },
@@ -1726,6 +1765,14 @@ function sequenceOptions(sequence, bulk = false) {
         hint.className = 'stretch';
         hint.textContent = 'Enter a #RRGGBB value or use the color picker.';
         panel.append(hint);
+        continue;
+      }
+      if (key === 'killfeedStyle') {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'notice-button stretch secondary';
+        setupNoticeButton(button, sequence, bulk);
+        panel.append(button);
         continue;
       }
       if (key === 'killfeedPlayerIds') {
@@ -2180,6 +2227,94 @@ function checks(container, entries, selected = []) {
 }
 const checkedValues = container => [...container.querySelectorAll(':checked')].map(input => input.value);
 const selected = id => checkedValues($(id));
+const defaultNotices = { t: '#eabe54', ct: '#6f9ce6', background: '#000000a0', backgroundLocal: '#000000e7',
+  border: '#e10000ff', noBlur: false, noShadow: false };
+for (const icon of $('noticePreview').querySelectorAll('img')) icon.onerror = () => icon.replaceWith(icon.alt);
+function setupNoticeButton(button, options, bulk = false) {
+  const status = document.createElement('small');
+  button.replaceChildren('Kill feed appearance', status);
+  button.setAttribute('aria-haspopup', 'dialog');
+  const refresh = () => {
+    status.textContent = options.killfeedStyle ? 'Custom' :
+      bulk && options.killfeedStyle === undefined ? 'Keep existing' : 'Game defaults';
+  };
+  refresh();
+  button.onclick = () => {
+    const preview = $('noticePreview');
+    preview.style.backgroundImage = current?.header?.map_name ? `url("${mapImage(current.header.map_name, 'preview')}")` : '';
+    const draft = { ...(options.killfeedStyle || defaultNotices) };
+    const paint = () => {
+      for (const key of ['t', 'ct', 'background', 'backgroundLocal', 'border']) {
+        preview.style.setProperty('--' + (key === 't' || key === 'ct' || key === 'border' ? key + 'Color' : key), draft[key]);
+      }
+      preview.style.setProperty('--blur', draft.noBlur ? 'none' : 'blur(3px)');
+      preview.style.setProperty('--shadow', draft.noShadow ? 'none' : '1px 1px 1px black');
+      $('applyNotice').disabled = Boolean($('noticeDialog').querySelector(':invalid'));
+    };
+    function build() {
+      $('noticeTeams').replaceChildren();
+      $('noticeSurfaces').replaceChildren();
+      for (const [key, title] of Object.entries({ t: 'T names', ct: 'CT names', background: 'Normal background',
+        backgroundLocal: 'Highlight background', border: 'Highlight border' })) {
+        const row = document.createElement('div');
+        row.className = 'notice-color';
+        const label = document.createElement('label');
+        label.textContent = title;
+        const picker = document.createElement('input');
+        picker.type = 'color';
+        picker.setAttribute('aria-label', title + ' colour');
+        const hex = document.createElement('input');
+        hex.id = 'notice-' + key;
+        label.htmlFor = hex.id;
+        hex.pattern = '#[0-9a-fA-F]{6}';
+        hex.maxLength = 7;
+        hex.required = true;
+        picker.value = hex.value = draft[key].slice(0, 7);
+        row.append(label, picker, hex);
+        const opacity = draft[key].length === 9;
+        if (opacity) {
+          const slider = document.createElement('input');
+          slider.type = 'range';
+          slider.setAttribute('aria-label', title + ' opacity');
+          slider.value = Math.round(parseInt(draft[key].slice(7), 16) * 100 / 255);
+          const percent = document.createElement('small');
+          percent.textContent = slider.value + '%';
+          label.append(percent);
+          row.append(slider);
+          slider.oninput = () => {
+            percent.textContent = slider.value + '%';
+            draft[key] = picker.value + Math.round(slider.value * 255 / 100).toString(16).padStart(2, '0');
+            paint();
+          };
+        }
+        picker.oninput = () => { hex.value = picker.value; hex.oninput(); };
+        hex.oninput = () => {
+          if (hex.validity.valid) {
+            picker.value = hex.value;
+            draft[key] = picker.value + draft[key].slice(7);
+          }
+          paint();
+        };
+        $(opacity ? 'noticeSurfaces' : 'noticeTeams').append(row);
+      }
+      for (const [id, key] of [['noticeBlur', 'noBlur'], ['noticeShadow', 'noShadow']]) {
+        const input = $(id);
+        input.checked = draft[key];
+        input.onchange = () => { draft[key] = input.checked; paint(); };
+      }
+      paint();
+    }
+    build();
+    $('resetNotice').onclick = () => { Object.assign(draft, defaultNotices); build(); };
+    $('applyNotice').onclick = () => {
+      options.killfeedStyle = Object.keys(defaultNotices).every(key => draft[key] === defaultNotices[key]) ? null : draft;
+      refresh();
+      $('noticeDialog').close();
+    };
+    $('noticeDialog').showModal();
+  };
+}
+
 function killfeedPicker(ids, onChange, bulk = false) {
   const fieldset = document.createElement('fieldset');
   fieldset.className = 'stretch killfeed-picker';
@@ -3113,6 +3248,7 @@ function refreshCinematic() {
   $('cinematicAppearance').disabled = cineIsOpen(session);
   $('cinematicForce16x9').disabled = cineIsOpen(session);
   $('cineNoticeOptions').hidden = cineScene.hudMode !== 'notices';
+  $('cineNoticeStyle').disabled = cineIsOpen(session);
   $('cinematicKillfeed').hidden = !current || cineScene.hudMode !== 'notices';
   $('openCinematic').disabled = !current || cineIsOpen(session) || cinematicBusy() || graphicsBusy() || Boolean(activeCapture) || cinematicRequest;
   $('closeCinematic').disabled = status !== 'Running' || recording || cinematicRequest || cineCommandPending;
@@ -3274,7 +3410,7 @@ $('cineUsePath').onclick = () => {
   const pov = current.players.some(player => player.steamid === editor.pov) ? editor.pov : playerId;
   if (!/^\d{17}$/.test(pov)) return message('Select a player for the generator clip.');
   sequences.push({ name: 'Cinematic shot', startTick: editor.keys[0].tick, endTick: editor.keys.at(-1).tick,
-    povSteamId: pov, cameraPath: savePath });
+    povSteamId: pov, cameraPath: savePath, ...cineNotices });
   renderSequences();
   showScreen('generator');
 };
@@ -3292,8 +3428,11 @@ async function changeCinematic(url, settings) {
     refreshCinematic();
   }
 }
+const cineNotices = {};
+setupNoticeButton($('cineNoticeStyle'), cineNotices);
 function startCinematic(previewSkybox) {
   return changeCinematic('/api/cinematic-start', { demo: current.demo,
+  ...cineNotices,
   width: Number($('cinematicWidth').value), height: Number($('cinematicHeight').value),
   fps: Number($('cinematicFps').value), tick: Number($('cinematicTick').value), audio: $('cinematicAudio').checked,
   force16x9: $('cinematicForce16x9').checked,

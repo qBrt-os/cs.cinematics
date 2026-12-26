@@ -376,6 +376,7 @@
       phase = 'parking';
       run(cinematic.audioCommands);
       runAppearance(cinematic.look);
+      styleNotices(cinematic.killfeedStyle);
       applyScene();
     }
     if (tick < desiredTick) return;
@@ -437,8 +438,10 @@
     }).finally(() => { sending = false; });
   }
 
+  if (cinematic.killfeedStyle?.noBlur || cinematic.killfeedStyle?.noShadow) watchNotices();
   mirv.events.clientFrameStageNotify.on('cinematics-editor', ({ isBefore }) => {
     if (isBefore) return;
+    if (noticesChanged) styleNotices(cinematic.killfeedStyle);
     if (cinematic.socketUrl && !connecting && !closeRequested && Date.now() >= retryAt) connect();
     for (const data of input.splice(0)) {
       let command;

@@ -11,8 +11,8 @@ const { activeToolPaths } = require('./app-settings');
 const { videoFile, validGraphicsVideo } = require('./graphics-config');
 
 const { ffmpegPath: ffmpeg, hlaePath: hlae, cs2Path: cs2 } = activeToolPaths;
-const localHlae = path.join(__dirname, '..', '.tools', 'hlae-2.193.2', 'HLAE.exe');
-const povHlae = path.join(__dirname, '..', '.tools', 'hlae-pov-2.193.2', 'HLAE.exe');
+const localHlae = path.join(__dirname, '..', '.tools', 'hlae-2.194.0', 'HLAE.exe');
+const povHlae = path.join(__dirname, '..', '.tools', 'hlae-pov-2.194.0', 'HLAE.exe');
 const source2Hook = launcher => path.join(path.dirname(launcher), 'x64', 'AfxHookSource2.dll');
 const ffprobe = path.join(path.dirname(ffmpeg), 'ffprobe.exe');
 const videoCodecs = new Map([
@@ -20,11 +20,11 @@ const videoCodecs = new Map([
   ['h264_nvenc', 'h264'], ['av1_nvenc', 'av1'],
 ]);
 const povBuild = '27459479';
-const povHookHash = '6c62555f26d7158bff334be7a977dbc4966ce6f500ef210bd08951c4696d937a';
+const povHookHash = 'b84654f847189720acbc436c6ee4d9817024875672835a4ef9fb369e05f56301';
 
 function nativeHudStatus(launcher = povHlae, game = cs2) {
   const unavailable = reason => ({ available: false, reason });
-  if (!existsSync(launcher)) return unavailable('Native player HUD needs .tools/hlae-pov-2.193.2/HLAE.exe. See Native player HUD setup in README.md.');
+  if (!existsSync(launcher)) return unavailable('Native player HUD needs .tools/hlae-pov-2.194.0/HLAE.exe. See Native player HUD setup in README.md.');
   const manifest = path.resolve(path.dirname(game), '../../../../../appmanifest_730.acf');
   let gameBuild;
   try { gameBuild = readFileSync(manifest, 'utf8').match(/"buildid"\s+"(\d+)"/)?.[1]; } catch {}
@@ -32,7 +32,7 @@ function nativeHudStatus(launcher = povHlae, game = cs2) {
   try {
     const sha = createHash('sha256').update(readFileSync(source2Hook(launcher))).digest('hex');
     if (sha !== povHookHash) return unavailable('Run Setup Cinematics.cmd to install the verified Native player HUD hook.');
-  } catch { return unavailable('Extract the WangChuDi ZIP into .tools/hlae-pov-2.193.2/x64 to install AfxHookSource2.dll.'); }
+  } catch { return unavailable('Extract the WangChuDi ZIP into .tools/hlae-pov-2.194.0/x64 to install AfxHookSource2.dll.'); }
   if (gameBuild === povBuild) return { available: true };
   if (Number(gameBuild) > Number(povBuild)) {
     return { available: true, build: gameBuild,
@@ -72,7 +72,7 @@ function audioCommands({ hudMode, muteMusic, muteVoiceChat, muteGameCallouts }) 
     commands.push('mirv_cvar_unhide_all', 'snd_setmixer VO vol 0', 'snd_setmixer voip vol 1');
     commands.push('mirv_cvar_unlock_sv_cheats',
       ...roundRadioEvents.map(event => `snd_remove_soundevent ${event}`));
-    if (hudMode === 'native') commands.push('mirv_pov_radio_audio 0');
+    if (hudMode === 'native') commands.push('mirv_pov_mod_radio_audio 0');
   }
   return commands;
 }
@@ -333,7 +333,8 @@ async function cinematicSession(demo, settings, folder, signal, onRunning) {
   const data = `const cinematic = ${JSON.stringify({ tick: settings.tick, commands,
     durationTicks: settings.durationTicks, pathFile: gamePath(settings.pathFile), socketUrl: settings.socketUrl,
     povSteamId: settings.povSteamId, audioCommands: audioCommands(settings),
-    scene: cinematicScene(settings.scene), look: appearanceCommands({ ...settings.look, skybox: undefined }).commands,
+    scene: cinematicScene(settings.scene), killfeedStyle: settings.killfeedStyle,
+    look: appearanceCommands({ ...settings.look, killfeedStyle: settings.killfeedStyle, skybox: undefined }).commands,
     players: settings.players ?? [], moments: settings.moments ?? [],
     hidePlaybackHud })};\n`;
   await writeReplayScript(script, data, 'cinematic-script.js');
@@ -534,7 +535,7 @@ async function* renderClipSession(demo, attempts, settings, folder, signal, prog
       if (sequence.hudMode === 'notices') reset.push(`${alertsPanel} opacity=1`);
       if (sequence.hideMatchEnd) reset.push('mirv_endofmatch 1');
       if (sequence.hudMode === 'native') {
-        reset.push('mirv_pov 0');
+        reset.push('mirv_pov_mod 0');
         if (sequence.hideRadar) reset.push(`${radarPanel} opacity=1`);
       }
       if (sequence.fov !== undefined) reset.push('mirv_fov default');
@@ -552,6 +553,7 @@ async function* renderClipSession(demo, attempts, settings, folder, signal, prog
       }
       return { startTick: sequence.startTick, endTick: sequence.endTick, steamId: sequence.povSteamId,
         round: sequence.round, resets: sequence.resets,
+        killfeedStyle: sequence.killfeedStyle,
         nativeHud: sequence.hudMode === 'native', permanentDeathNotices: sequence.permanentDeathNotices,
         deathNoticeLifetime: deathNoticeLifetime(sequence), radarCommands: radarCommands(sequence),
         killfeedCommands: killfeedCommands(sequence.killfeedPlayerIds, sequence.hideAssists),

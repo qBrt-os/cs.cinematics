@@ -67,13 +67,16 @@ test('the local Cinematic bridge validates commands, waits for acknowledgments a
   };
 
   const player = '76561198000000000';
+  const killfeedStyle = { t: '#ff0000', ct: '#0000ff', background: '#00000000', backgroundLocal: '#00000080',
+    border: '#ff00ffff', noBlur: true, noShadow: false };
   const { status, body: session } = await post('cinematic-start', {
-    demo, tick: 0, width: 1280, height: 720, fps: 60, audio: true, force16x9: true, players: [player],
+    demo, tick: 0, width: 1280, height: 720, fps: 60, audio: true, force16x9: true, players: [player], killfeedStyle,
   });
   assert.equal(status, 202, JSON.stringify(session));
   assert.equal(session.durationTicks, 200);
   assert.equal(session.connected, false);
   assert.equal(options.scene.hudMode, 'off');
+  assert.deepEqual(options.killfeedStyle, killfeedStyle);
   assert.ok(!JSON.stringify(session).includes(options.socketUrl));
   const foreign = new WebSocket(options.socketUrl, { origin: 'https://example.test' });
   await assert.rejects(once(foreign, 'open'));

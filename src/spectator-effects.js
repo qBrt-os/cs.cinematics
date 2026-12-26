@@ -1,6 +1,29 @@
 /* global mirv, AdvancedfxCVar */
 let initialPlayerXray;
 
+// CS2 creates new Panorama panels for each death. Style them after the event is processed.
+let noticeStyle;
+let noticesChanged = false;
+function styleNotices(style) {
+  noticesChanged = false;
+  if (!style?.noBlur && !style?.noShadow && !noticeStyle) return;
+  const apply = (name, property, disabled) => {
+    const action = disabled ? property + '=none' : 'reset=' + property;
+    mirv.exec('mirv_panorama panelStyle panelCssClass=' + name + ' ' + action);
+  };
+  if (style?.noBlur || noticeStyle?.noBlur) apply('DeathNoticeBG', 'world-blur', style?.noBlur);
+  if (style?.noShadow || noticeStyle?.noShadow) {
+    for (const team of ['T', 'CT', 'Faded']) apply('DeathNotice' + team + 'Color', 'text-shadow', style?.noShadow);
+  }
+  noticeStyle = style?.noBlur || style?.noShadow ? style : undefined;
+}
+
+function watchNotices() {
+  mirv.events.gameEvent.on('cinematics-notices', ({ name }) => {
+    if (name === 'player_death') noticesChanged = true;
+  });
+}
+
 function applySpectatorEffects({ xray, utilityXray = false, utilityTrails = false }) {
   if (initialPlayerXray === undefined) {
     try {

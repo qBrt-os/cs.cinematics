@@ -57,6 +57,8 @@ To load a CS2 config at launch, enter `+exec a.cfg` under **Advanced render sett
 
 **Round long death notices** preserves the kill feed between consecutive clips with the same filter in one round. Playback can speed up to 8× between those clips. For a different round, cs.cinematics jumps to the next clip’s warm-up and clears the feed.
 
+Open **Interface → Kill feed appearance** to preview team name colours, regular and highlighted backgrounds, and the highlight border. Each background and the border has its own opacity slider. You can also turn off background blur and name shadows. Choose **Apply** to keep the changes in the clip or preset. To remove an override, choose **Reset to game defaults** and **Apply**. In Cinematic, select **Death notices only** and set the appearance before opening CS2.
+
 **Recording** can mute voice chat, radio, and music separately. Radio muting includes round-win announcements. When a following clip needs radio again, cs.cinematics opens a fresh CS2 session.
 
 **Visual** has motion blur, FOV, and depth-of-field presets. Near depth-of-field blur works alongside a blur preset. **Environment** controls fog and sky, cloud, smoke, and X-ray colors in CS2. The skybox gallery has stock materials and in-game previews. Custom packs need compiled `.vmat_c` and `.vtex_c` files built for `materials/skybox/cinematics/PACK_NAME/` and can include a PNG preview. [HLAE sky controls](https://github.com/advancedfx/advancedfx/wiki/Source2%3Amirv_sky) · [HLAE color controls](https://github.com/advancedfx/advancedfx/wiki/Source2%3Amirv_colors)

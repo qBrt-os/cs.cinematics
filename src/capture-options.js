@@ -58,10 +58,19 @@ const colorOptions = {
 };
 const rgb = color => color.slice(1).match(/../g).map(hex => parseInt(hex, 16)).join(' ');
 const skyboxMaterial = /^materials\/skybox\/[a-z0-9_/-]+\.vmat_c$/;
-const appearanceKeys = [...Object.keys(colorOptions), 'nearDof', 'skybox', 'fogDensity', 'fogColor'];
+const appearanceKeys = [...Object.keys(colorOptions), 'nearDof', 'skybox', 'fogDensity', 'fogColor', 'killfeedStyle'];
+const noticeColors = ['t', 'ct', 'background', 'backgroundLocal', 'border'];
+
+function validKillfeedStyle(style) {
+  if (style === undefined || style === null) return true;
+  return typeof style === 'object' && !Array.isArray(style) && Object.keys(style).length === 7 &&
+    typeof style.noBlur === 'boolean' && typeof style.noShadow === 'boolean' &&
+    noticeColors.every(key => typeof style[key] === 'string' &&
+      (key === 't' || key === 'ct' ? /^#[0-9a-f]{6}$/i : /^#[0-9a-f]{8}$/i).test(style[key]));
+}
 
 function validAppearance(options) {
-  return Object.keys(colorOptions).concat('fogColor').every(key =>
+  return validKillfeedStyle(options.killfeedStyle) && Object.keys(colorOptions).concat('fogColor').every(key =>
     options[key] === undefined || (typeof options[key] === 'string' && /^#[0-9a-f]{6}$/i.test(options[key]))) &&
     (options.nearDof === undefined || typeof options.nearDof === 'boolean') &&
     (options.skybox === undefined || options.skybox === 'default' ||
@@ -72,6 +81,14 @@ function validAppearance(options) {
 function appearanceCommands(appearance) {
   const commands = [];
   const reset = [];
+  const style = appearance.killfeedStyle;
+  if (style) {
+    for (const key of noticeColors) {
+      const command = 'mirv_deathmsg colors ' + key;
+      commands.push(command + ' ' + rgb(style[key].length === 7 ? style[key] + 'ff' : style[key]));
+      reset.push(command + ' default');
+    }
+  }
   if (appearance.skybox && appearance.skybox !== 'default') {
     commands.push(`mirv_sky material "${appearance.skybox}"`);
     reset.unshift('mirv_sky material default');

@@ -2,6 +2,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { crc32, deflateSync, zstdDecompressSync } = require('node:zlib');
 
+const noticeIcons = new Map([
+  ['awp', 'panorama/images/icons/equipment/awp.vsvg_c'],
+  ['ak47', 'panorama/images/icons/equipment/ak47.vsvg_c'],
+  ['icon_headshot', 'panorama/images/hud/deathnotice/icon_headshot.vsvg_c'],
+]);
+
 function readRange(file, offset, size) {
   if (size > 32 * 1024 * 1024) throw new Error('Map resource exceeds the read limit.');
   const fd = fs.openSync(file, 'r');
@@ -37,6 +43,7 @@ function mapEntries(folder) {
         const size = tree.readUInt32LE(cursor + 12);
         cursor += 18;
         if ((dir === 'resource/overviews' && ext === 'txt') ||
+            (ext === 'vsvg_c' && noticeIcons.get(name) === `${dir}/${name}.${ext}`) ||
             (dir === 'materials/skybox' && ext === 'vmat_c') ||
             (ext === 'vtex_c' && ['panorama/images/overheadmaps', 'panorama/images/map_icons/screenshots/360p'].includes(dir))) {
           files.set(`${dir}/${name}.${ext}`, { part, offset, size, preload: tree.subarray(cursor, cursor + preload) });
@@ -147,10 +154,22 @@ function texturePng(texture) {
   }
 }
 
-function createMapReader(folder) {
+function createGameReader(folder) {
   let readEntry;
   const cache = new Map();
-  return map => {
+  function readNoticeIcon(name) {
+    const file = noticeIcons.get(name);
+    if (!file) return;
+    try {
+      readEntry ??= mapEntries(folder);
+      const data = readEntry(file);
+      if (!data) return;
+      const start = data.indexOf('<svg');
+      const end = data.indexOf('</svg>', start);
+      if (start >= 0 && end > start) return data.subarray(start, end + 6);
+    } catch { /* The editor also works without CS2 installed. */ }
+  }
+  function readMap(map) {
     if (typeof map !== 'string' || !/^[a-z0-9_]{1,64}$/.test(map)) return {};
     if (cache.has(map)) return cache.get(map);
     const assets = {};
@@ -174,7 +193,8 @@ function createMapReader(folder) {
     if (cache.size === 16) cache.delete(cache.keys().next().value);
     cache.set(map, assets);
     return assets;
-  };
+  }
+  return { readMap, readNoticeIcon };
 }
 
-module.exports = { createMapReader, mapEntries };
+module.exports = { createGameReader, mapEntries };
