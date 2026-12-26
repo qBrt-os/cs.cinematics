@@ -13,6 +13,7 @@
   let fastForwardUntil;
   let fastForwarding = false;
   let feedStart;
+  let feedRound;
   let clearNotices;
   let clearPrerollNoticesAt;
   let deathNoticeLifetime;
@@ -41,7 +42,8 @@
       run(clip.killfeedCommands);
       noticeFilter = filter;
     }
-    const continuingFeed = !filterChanged && clip.permanentDeathNotices && feedStart !== undefined;
+    const continuingFeed = !filterChanged && clip.permanentDeathNotices && feedStart !== undefined && feedRound === clip.round;
+    feedRound = clip.round;
     // Continuous playback keeps the existing HUD feed. Rewinding replays it from the first clip's warm-up.
     const rebuildFrom = index === 0 ? capture.initialFeedTick :
       continuingFeed && tick >= clip.startTick ? feedStart : undefined;
@@ -124,6 +126,10 @@
     }
     if (!mirv.isPlayingDemo()) return;
     const tick = mirv.getDemoTick();
+    if (phase === 'recording' && clip.permanentDeathNotices && tick >= clip.resets?.[0]) {
+      mirv.exec('mirv_deathmsg clear');
+      clip.resets.shift();
+    }
     if (phase === 'loading' && tick >= initialSeekTick) {
       seek(tick);
       return;

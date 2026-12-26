@@ -4,7 +4,7 @@ const { createHash } = require('node:crypto');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { setTimeout: wait } = require('node:timers/promises');
-const { parseTicks, parseEvent } = require('@laihoe/demoparser2');
+const { parseTicks, parseEvent, parseEvents } = require('@laihoe/demoparser2');
 const { ffmpegOptions, cs2LaunchOptions, appearanceCommands } = require('./capture-options');
 const inputOverlay = require('../public/input-overlay');
 const { activeToolPaths } = require('./app-settings');
@@ -78,12 +78,14 @@ function audioCommands({ hudMode, muteMusic, muteVoiceChat, muteGameCallouts }) 
 }
 
 const winPanel = 'mirv_panorama panelStyle panelId=HudWinPanel';
+const alertsPanel = 'mirv_panorama panelStyle panelId=HudBottomCenter';
 const hideWinPanel = clip => clip.hudMode === 'off' || clip.eventType === 'Victim POV';
 function hudCommands(sequence) {
   const commands = [`cl_draw_only_deathnotices ${Number(sequence.hudMode === 'notices')}`, ...audioCommands(sequence)];
   if (sequence.hudMode === 'off') commands.push('cl_drawhud 0');
   // Seeking back from a round-winning kill can leave the win and MVP panel on screen.
   if (hideWinPanel(sequence)) commands.push(`${winPanel} opacity=0`);
+  if (sequence.hudMode === 'notices') commands.push(`${alertsPanel} opacity=0`);
   if (sequence.hideMatchEnd) commands.push('mirv_endofmatch 0');
   if (sequence.hudMode === 'native' && !sequence.hideRadar) {
     const { radarZoom, radarSize, radarCentered, radarRotate } = sequence;
@@ -136,6 +138,7 @@ function depthOfFieldCommands(preset, nearDof = false) {
 function cinematicScene({ hudMode, depthOfField, nearDof, skybox, xray = false, utilityXray = false, utilityTrails = false }) {
   const notices = Number(hudMode === 'notices');
   const hud = [`cl_draw_only_deathnotices ${notices}`, `cl_drawhud ${notices}`];
+  if (notices) hud.push(`${alertsPanel} opacity=0`);
   const visuals = [
     ...depthOfFieldCommands(depthOfField, nearDof),
     ...appearanceCommands({ skybox }).commands,
@@ -416,9 +419,9 @@ function captureSessions(attempts, warmup, finalRoundTick = Infinity) {
   for (const [index, { sequence }] of attempts.entries()) {
     const filter = sequence.permanentDeathNotices
       ? killfeedCommands(sequence.killfeedPlayerIds, sequence.hideAssists).join('\n') : undefined;
-    const carryFeed = filter !== undefined && filter === previousFilter;
-    // Rewinding CS2 doesn't clear the match lineup or restore removed sound events.
     const previous = attempts[index - 1]?.sequence;
+    const carryFeed = filter !== undefined && filter === previousFilter && previous.round === sequence.round;
+    // Rewinding CS2 doesn't clear the match lineup or restore removed sound events.
     if (previous && (previous.endTick >= finalRoundTick || (previous.muteGameCallouts && !sequence.muteGameCallouts))) {
       sessions.push({ first, end: index, initialFeedTick });
       first = index;
@@ -454,8 +457,19 @@ async function* renderClips(demo, attempts, settings, folder, signal, progress) 
     }
   }
   if (!frames) await configureHlaeFfmpeg(launcher);
-  const finalRoundTick = attempts.length > 1
-    ? parseEvent(demo, 'round_end').findLast(event => event.winner)?.tick : undefined;
+  const permanent = attempts.some(({ sequence }) => sequence.permanentDeathNotices);
+  const events = permanent || attempts.length > 1 ? parseEvents(demo, ['round_start', 'round_end'], [], []) : [];
+  const finalRoundTick = events.findLast(event => event.event_name === 'round_end' && event.winner)?.tick;
+  if (permanent) {
+    // Manual and retimed clips may have no round label or a stale one.
+    const starts = events.filter(event => event.event_name === 'round_start').map(event => event.tick);
+    attempts = attempts.map(attempt => {
+      const { sequence } = attempt;
+      const round = starts.findLast(tick => tick <= sequence.startTick) ?? sequence.round;
+      const resets = starts.filter(tick => tick > sequence.startTick && tick < sequence.endTick);
+      return { ...attempt, sequence: { ...sequence, round, resets } };
+    });
+  }
   const sessions = captureSessions(attempts, settings.warmup ?? 192, finalRoundTick);
   for (const { first, end, initialFeedTick } of sessions) {
     const sessionFolder = sessions.length === 1 ? folder : path.join(folder, `session-${first + 1}`);
@@ -489,6 +503,7 @@ async function* renderClipSession(demo, attempts, settings, folder, signal, prog
     const duration = (sequence.endTick - sequence.startTick) / 64;
     totalDuration += duration;
     if (sequence.permanentDeathNotices) {
+      if (captures.length && captures.at(-1).sequence.round !== sequence.round) feedStart = undefined;
       const warmupTick = Math.max(1, sequence.startTick - warmup);
       if (feedStart !== undefined) {
         const resumeTick = previousEnd < sequence.startTick ? previousEnd : feedStart;
@@ -516,6 +531,7 @@ async function* renderClipSession(demo, attempts, settings, folder, signal, prog
       if (sequence.cameraPath) cameraCommands.push(`mirv_campath load "${gamePath(sequence.cameraPath)}"`, 'mirv_campath enabled 1');
       const reset = [...appearance.reset];
       if (hideWinPanel(sequence)) reset.push(`${winPanel} opacity=1`);
+      if (sequence.hudMode === 'notices') reset.push(`${alertsPanel} opacity=1`);
       if (sequence.hideMatchEnd) reset.push('mirv_endofmatch 1');
       if (sequence.hudMode === 'native') {
         reset.push('mirv_pov 0');
@@ -535,6 +551,7 @@ async function* renderClipSession(demo, attempts, settings, folder, signal, prog
         if (setting) cleanup.push(`mirv_streams settings remove ${setting[1]}`);
       }
       return { startTick: sequence.startTick, endTick: sequence.endTick, steamId: sequence.povSteamId,
+        round: sequence.round, resets: sequence.resets,
         nativeHud: sequence.hudMode === 'native', permanentDeathNotices: sequence.permanentDeathNotices,
         deathNoticeLifetime: deathNoticeLifetime(sequence), radarCommands: radarCommands(sequence),
         killfeedCommands: killfeedCommands(sequence.killfeedPlayerIds, sequence.hideAssists),
@@ -637,12 +654,35 @@ async function finalizeClip(rawVideo, audioFile, target, settings, signal) {
   return target;
 }
 
+// CS2 weapons.vdata m_flMaxSpeed by item definition. The demo's max_speed is the player cap.
+const weaponSpeeds = {
+  1: 230, 2: 240, 3: 240, 4: 240, 7: 215, 8: 220, 9: 200, 10: 220, 11: 215, 13: 215,
+  14: 195, 16: 225, 17: 240, 19: 230, 23: 235, 24: 230, 25: 215, 26: 240, 27: 225,
+  28: 150, 29: 210, 30: 240, 31: 230, 32: 240, 33: 220, 34: 240, 35: 220, 36: 240,
+  38: 215, 39: 210, 40: 230,
+  60: 225, 61: 240, 63: 240, 64: 180,
+};
+const alternateSpeeds = { 8: 150, 9: 100, 11: 120, 23: 220, 38: 120, 39: 150, 64: 220 };
+
+function movementLimit(sample) {
+  const id = sample?.m_iItemDefinitionIndex;
+  const alternate = Number(sample?.weapon_mode) === 1;
+  const speed = alternate ? alternateSpeeds[id] ?? weaponSpeeds[id] : weaponSpeeds[id];
+  if (speed !== undefined) return speed * 34 / 100;
+}
+
 function velocitySamples(values, start, end, fires, povSteamId) {
-  const shots = new Set();
+  const shots = new Map();
   let last = -Infinity;
   for (const event of fires) {
-    if (event.user_steamid !== povSteamId || /knife|bayonet|grenade|flashbang|smoke|molotov|decoy|c4|taser|melee/i.test(event.weapon)) continue;
-    if (event.tick - last > 16) shots.add(event.tick);
+    if (event.user_steamid !== povSteamId || /knife|bayonet|grenade|flashbang|smoke|molotov|decoy|c4|healthshot|melee/i.test(event.weapon)) continue;
+    if (event.tick - last > 16 && values.has(event.tick)) {
+      // A scoped AWP switches back to primary mode on the firing tick.
+      const before = values.get(event.tick - 1);
+      const firing = values.get(event.tick);
+      const sameWeapon = before && before.m_iItemDefinitionIndex === firing.m_iItemDefinitionIndex;
+      shots.set(event.tick, movementLimit(sameWeapon ? before : firing));
+    }
     last = event.tick;
   }
   const trail = [];
@@ -653,7 +693,8 @@ function velocitySamples(values, start, end, fires, povSteamId) {
     // Position deltas give horizontal speed. Ignore jumps across spawns.
     const delta = a && b ? Math.hypot(b.X - a.X, b.Y - a.Y) * 32 : 0;
     if (delta <= 400) speed = Math.round(delta);
-    trail.push({ speed, shot: shots.has(tick) || shots.has(tick - 1) });
+    const shotLimit = shots.get(tick) ?? shots.get(tick - 1);
+    trail.push({ speed, shot: shotLimit !== undefined, limit: shotLimit ?? movementLimit(b) });
   }
   return trail;
 }
@@ -666,7 +707,7 @@ async function renderOverlay(demo, sequence, settings, folder, signal) {
   const from = Math.max(0, sequence.startTick - (style.velocityGraph ? 98 : 0));
   const ticks = Array.from({ length: sequence.endTick - from }, (_, index) => from + index);
   const fields = keys.flatMap(({ field }) => field === 'MOUSE' ? ['FIRE', 'RIGHTCLICK'] : [field]);
-  if (style.velocityGraph) fields.push('X', 'Y');
+  if (style.velocityGraph) fields.push('X', 'Y', 'm_iItemDefinitionIndex', 'weapon_mode');
   const samples = parseTicks(demo, fields, ticks, [sequence.povSteamId]);
   if (!samples.some(sample => sample.tick >= sequence.startTick && fields.some(field => typeof sample[field] === 'boolean'))) {
     throw new Error('No input samples for the selected POV and tick range.');

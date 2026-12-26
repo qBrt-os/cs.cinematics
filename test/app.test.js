@@ -108,19 +108,47 @@ test('mouse combines independent buttons, avoids keys and reserves two rows', ()
 
 test('velocity uses horizontal displacement, discards teleports and marks POV burst starts', () => {
   const values = new Map([[98, { X: 0, Y: 0 }], [100, { X: 3, Y: 4 }], [102, { X: 900, Y: 4 }], [104, { X: 900, Y: 4 }]]);
+  for (const sample of values.values()) sample.m_iItemDefinitionIndex = 7;
   const shots = [80, 100, 103].map(tick => ({ tick, user_steamid: '1', weapon: 'weapon_ak47' }));
   shots.splice(1, 0, { tick: 96, user_steamid: '2', weapon: 'weapon_ak47' }, { tick: 98, user_steamid: '1', weapon: 'weapon_knife' });
   const samples = velocitySamples(values, 100, 106, shots, '1');
   assert.equal(samples.length, 51);
-  assert.deepEqual(samples.slice(-3), [{ speed: 160, shot: true }, { speed: 160, shot: false }, { speed: 0, shot: false }]);
+  assert.deepEqual(samples.slice(-3), [{ speed: 160, shot: true, limit: 73.1 },
+    { speed: 160, shot: false, limit: 73.1 }, { speed: 0, shot: false, limit: 73.1 }]);
 });
 
-test('velocity graph follows key shape and marks shots either side of 85 u/s', () => {
-  const trail = [{ speed: 85, shot: true }, { speed: 86, shot: true }, { speed: 10 }];
+test('switching to equipment hides the guide but keeps the Zeus shot and speed trace', () => {
+  const ids = [31, 31, 42, 508, 43, 44, 45, 46, 47, 48, 49, 57, undefined, 7];
+  const values = new Map(ids.map((id, i) => [100 + 2 * i, { X: i, Y: 0, m_iItemDefinitionIndex: id }]));
+  const shots = [{ tick: 102, user_steamid: '1', weapon: 'weapon_taser' }];
+  const trail = velocitySamples(values, 100, 128, shots, '1').slice(-ids.length);
+  assert.deepEqual(trail[1], { speed: 32, limit: 78.2, shot: true });
+  assert.ok(trail.slice(2, -1).every(sample => sample.limit === undefined && sample.speed === 32));
+  const draw = samples => inputOverlay.velocityParts(400, samples, inputOverlay.styleFor({}));
+  const hidden = draw(trail.slice(0, -1));
+  assert.equal(hidden.length, 4);
+  assert.equal(hidden[2].fill, '#56caff');
+  assert.equal(draw(trail).length, 5);
+});
+
+test('velocity tracks weapon switches and uses the scoped limit on an AWP auto-unscope shot', () => {
+  const sample = (id, mode = '0') => ({ m_iItemDefinitionIndex: id, weapon_mode: mode, X: 0, Y: 0 });
+  const values = new Map([[100, sample(7)], [102, sample(60)], [104, sample(9)], [106, sample(9, '1')],
+    [107, sample(9)], [108, sample(9)], [110, sample(9)], [112, sample(39, '1')], [114, sample(40, '1')]]);
+  const shots = [{ tick: 107, user_steamid: '1', weapon: 'weapon_awp' }];
+  const trail = velocitySamples(values, 100, 116, shots, '1').slice(-8);
+  assert.deepEqual(trail.map(s => s.limit), [73.1, 76.5, 68, 34, 34, 68, 51, 78.2]);
+  assert.ok(trail[4].shot);
+});
+
+test('dashed velocity guide and shot colours retain each sample’s weapon threshold', () => {
+  const trail = [{ speed: 75, shot: true, limit: 76.5 }, { speed: 75, shot: true, limit: 73.1 }, { speed: 10, limit: 34 }];
   for (const [shape, radius] of [['square', 0], ['rounded', 18], ['circle', 50]]) {
     const style = inputOverlay.styleFor({ shape });
     const parts = inputOverlay.velocityParts(400, trail, style);
     assert.ok(parts[0].path.startsWith(`M ${radius} 0 L ${400-radius} 0 `));
+    assert.ok(parts[1].path.split('M ').length > 3);
+    assert.match(parts[1].path, /M \d+ 75 L .*M \d+ 64 L /);
     assert.deepEqual(parts.slice(-3).map(part => part.fill), ['#56caff', '#ff655c', '#ffffff']);
   }
 });
@@ -359,7 +387,8 @@ test('handles current HUD modes and independent audio controls', () => {
   const demoHud = ['cl_draw_only_deathnotices 0'];
   assert.deepEqual(hudCommands({}), demoHud);
   assert.deepEqual(hudCommands({ hudMode: 'demo' }), demoHud);
-  assert.deepEqual(hudCommands({ hudMode: 'notices' }), ['cl_draw_only_deathnotices 1']);
+  const hideAlerts = 'mirv_panorama panelStyle panelId=HudBottomCenter opacity=0';
+  assert.deepEqual(hudCommands({ hudMode: 'notices' }), ['cl_draw_only_deathnotices 1', hideAlerts]);
   assert.deepEqual(hudCommands({ hudMode: 'native', muteMusic: true }), ['cl_draw_only_deathnotices 0', 'snd_musicvolume 0']);
   const muteCallouts = ['mirv_cvar_unhide_all', 'snd_setmixer VO vol 0', 'snd_setmixer voip vol 1',
     'mirv_cvar_unlock_sv_cheats', 'snd_remove_soundevent Announcer.CTWin.CS2_Classic',
@@ -369,7 +398,7 @@ test('handles current HUD modes and independent audio controls', () => {
   assert.deepEqual(hudCommands({ hudMode: 'native', muteVoiceChat: true }),
     ['cl_draw_only_deathnotices 0', 'snd_voipvolume 0']);
   assert.deepEqual(hudCommands({ hudMode: 'notices', muteGameCallouts: true }),
-    ['cl_draw_only_deathnotices 1', ...muteCallouts]);
+    ['cl_draw_only_deathnotices 1', ...muteCallouts, hideAlerts]);
   assert.deepEqual(hudCommands({ hudMode: 'native', muteGameCallouts: true }),
     ['cl_draw_only_deathnotices 0', ...muteCallouts, 'mirv_pov_radio_audio 0']);
   assert.deepEqual(radarCommands({ hudMode: 'demo', hideRadar: true }), []);
@@ -668,6 +697,31 @@ test('fast-forwards long kill feed gaps and retries an overshot start at normal 
   assert.deepEqual(commands.filter(command => command.startsWith('demo_timescale')), [
     'demo_timescale 8', 'demo_timescale 1', 'demo_timescale 8', 'demo_timescale 1',
   ]);
+});
+
+test('permanent notices jump between rounds and reset even during a long clip', () => {
+  const base = { steamId: '76561199236203064', permanentDeathNotices: true, deathNoticeLifetime: 1e9,
+    commands: [], reset: [], cleanup: [], cameraCommands: [], radarCommands: [], killfeedCommands: [] };
+  const clips = [{ ...base, round: 1, startTick: 128, endTick: 192 },
+    { ...base, round: 4, startTick: 8192, endTick: 8448, resets: [8320] }];
+  const { commands, frame, onStart, onEnd } = captureHarness({ warmup: 64, commands: [], hidePlaybackHud: [], clips });
+  frame(64);
+  frame(128);
+  onStart();
+  frame(192);
+  onEnd();
+  frame(192, 1500);
+  assert.ok(commands.includes('demo_gototick 8128'));
+  frame(8128);
+  assert.equal(commands.filter(command => command === 'mirv_deathmsg clear').length, 1);
+  frame(8192);
+  onStart();
+  frame(8321);
+  frame(8322);
+  assert.equal(commands.filter(command => command === 'mirv_deathmsg clear').length, 2);
+  assert.ok(!commands.includes('demo_timescale 8'));
+  clips[0].muteGameCallouts = true;
+  assert.equal(captureSessions(clips.map(sequence => ({ sequence })), 64)[1].initialFeedTick, undefined);
 });
 
 test('only selected attackers and victims appear in the kill feed and rules reset for the next clip', () => {

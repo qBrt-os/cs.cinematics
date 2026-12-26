@@ -44,15 +44,22 @@ const inputOverlay = {
       path: `M ${radius} 0 L ${width-radius} 0 C ${width-inset} 0 ${width} ${inset} ${width} ${radius} ` +
         `L ${width} ${100-radius} C ${width} ${100-inset} ${width-inset} 100 ${width-radius} 100 ` +
         `L ${radius} 100 C ${inset} 100 0 ${100-inset} 0 ${100-radius} L 0 ${radius} C 0 ${inset} ${inset} 0 ${radius} 0` });
-    const guide = Math.round(y(85));
-    parts.push({ fill: style.idleBorderColor, path: `M ${start} ${guide} L ${end} ${guide} ${end} ${guide+2} ${start} ${guide+2}` });
+    const dashes = [];
+    for (let right = end; right > start; right -= 15) {
+      const index = Math.round((right - start) / (end - start) * (trail.length - 1));
+      if (trail[index].limit === undefined) continue;
+      const guide = Math.round(y(trail[index].limit));
+      const x = Math.max(start, right - 9);
+      dashes.push(`M ${x} ${guide} L ${right} ${guide} ${right} ${guide+2} ${x} ${guide+2}`);
+    }
+    if (trail.at(-1).limit !== undefined) parts.push({ fill: style.idleBorderColor, path: dashes.join(' ') });
     const points = trail.map(({ speed }, i) => [Math.round(start + (end - start) * i / (trail.length - 1)), Math.round(y(speed))]);
     const upper = points.map(([x, y]) => x + ' ' + (y - 3));
     const lower = points.map(([x, y]) => x + ' ' + (y + 3)).reverse();
     parts.push({ fill: line, path: 'M ' + upper[0] + ' L ' + upper.slice(1).concat(lower).join(' ') });
-    trail.forEach(({ speed, shot }, i) => {
+    trail.forEach(({ speed, shot, limit }, i) => {
       if (i === trail.length - 1) dot(...points[i], 7, '#ffffff');
-      else if (shot) dot(...points[i], 7, speed <= 85 ? '#56caff' : '#ff655c');
+      else if (shot) dot(...points[i], 7, speed <= limit ? '#56caff' : '#ff655c');
     });
     return parts;
   },

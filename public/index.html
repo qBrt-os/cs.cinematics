@@ -742,8 +742,8 @@
           <label>CS2 graphics profile<select id="cinematicGraphicsProfile"><option value="">Game defaults</option></select></label>
           <div class="with-help"><label class="check"><input id="cinematicForce16x9" type="checkbox"> Force 16:9</label><button class="secondary help-icon" type="button" data-help="aspect" aria-label="About Force 16:9"></button></div>
           <fieldset id="cineNoticeOptions" class="stretch" hidden><legend>Death notices</legend><div class="setting-checks">
-            <label class="check"><input id="cinematicPermanentDeathNotices" type="checkbox"> Permanent death notices</label>
             <label class="check"><input id="cinematicHideAssists" type="checkbox"> Hide assists</label>
+            <label class="check"><input id="cinematicPermanentDeathNotices" type="checkbox"> Round long death notices</label>
           </div></fieldset>
           <div id="cinematicKillfeed" class="stretch" hidden></div>
           <fieldset class="stretch"><legend>Audio</legend><div class="setting-checks">
@@ -866,7 +866,7 @@
     <div class="stack">
       <small>Drag a key or mouse to a grid cell. Presets reset placement.</small>
       <div class="overlay-preview"><div id="overlayBoard" class="overlay-grid" role="group" aria-label="Input overlay layout"></div></div>
-      <small id="velocityHint" hidden>First shot of each burst · Blue at 85 u/s or below · Red above 85 u/s</small>
+      <small id="velocityHint" hidden>The dashed line tracks the weapon’s movement threshold. The first shot of each burst is blue at or below the line and red above it.</small>
       <label class="check"><input id="overlayShowPressed" type="checkbox"> Preview pressed colors</label>
       <fieldset><legend id="overlaySelection">Selected key</legend><div class="row">
         <label>Column<input id="overlayColumn" type="number" min="1" required></label>
@@ -1625,9 +1625,9 @@ const clipFields = [
   { area: 'Interface', key: 'hudMode', label: 'HUD', values: { demo: 'Demo HUD', native: 'Native player HUD', notices: 'Death notices only', off: 'No HUD' } },
   { area: 'Interface', key: 'deathNoticeSeconds', label: 'Death notice duration (seconds)', min: 0, max: 999999, step: 0.1 },
   { area: 'Interface', key: 'xray', label: 'Player X-ray', checkbox: true, inherit: true },
+  { area: 'Interface', key: 'permanentDeathNotices', label: 'Round long death notices', checkbox: true },
   { area: 'Interface', key: 'utilityXray', label: 'Utility X-ray', checkbox: true },
   { area: 'Interface', key: 'utilityTrails', label: 'Utility trails', checkbox: true },
-  { area: 'Interface', key: 'permanentDeathNotices', label: 'Permanent death notices', checkbox: true },
   { area: 'Interface', key: 'hideMatchEnd', label: 'Hide end-of-match lineup', checkbox: true },
   { area: 'Interface', key: 'hideAssists', label: 'Hide assists', checkbox: true },
   { area: 'Interface', radar: true, key: 'radarZoom', label: 'Radar zoom (0.25–1)', min: 0.25, max: 1, step: 0.01 },
@@ -2765,7 +2765,7 @@ function updateOverlayPreview() {
     if (style.velocityGraph) {
       const width = Math.round(100 * geometry.contentWidth / geometry.keyWidth);
       const trail = [193, 208, 237, 215, 144, 48, 0, 42, 119, 163, 133, 72, 21, 54, 112, 168, 186]
-        .map((speed, i) => ({ speed, shot: i === 6 || i === 10 }));
+        .map((speed, i) => ({ speed, limit: 73.1, shot: i === 6 || i === 10 }));
       const graph = overlayGraphic(width, 100, inputOverlay.velocityParts(width, trail, style), geometry.outline * 100 / geometry.keyWidth);
       graph.classList.add('overlay-velocity');
       graph.style.gridArea = `${rows + 1} / ${editing ? geometry.left + 1 : 1} / span 1 / span ${geometry.columns}`;

@@ -109,7 +109,8 @@ test('the local Cinematic bridge validates commands, waits for acknowledgments a
   const [sceneRequest] = await next;
   const change = JSON.parse(sceneRequest.toString());
   assert.deepEqual(change.value.options, scene);
-  assert.deepEqual(change.value.hud, ['cl_draw_only_deathnotices 1', 'cl_drawhud 1']);
+  assert.deepEqual(change.value.hud, ['cl_draw_only_deathnotices 1', 'cl_drawhud 1',
+    'mirv_panorama panelStyle panelId=HudBottomCenter opacity=0']);
   sendState(100, { id: change.id });
   assert.equal((await reply).status, 200);
   for (const contents of ['first path', 'second path']) {
