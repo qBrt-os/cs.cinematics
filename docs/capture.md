@@ -12,6 +12,18 @@ Nearby kills and deaths with the same POV can be grouped within a round. Full-ro
 
 For **Kills** with **Selected player** POV, enable **Append victim POV replays** to follow each clip with the victims’ views in kill order. Each replay starts 1.2 seconds before the kill and ends 0.75 seconds after it, with HUD, X-ray and voice chat off. Victims without a usable Steam ID are skipped. Edit the replays individually or enable **Concatenate clips** for a single video in clip order. Choose **Enemy** POV instead for the victims’ views alone.
 
+## Weather and surface effects
+
+Choose **Weather** and **Surface effect** in a clip's **Environment** settings or in **Cinematic → Scene** before opening CS2. Rain and snow can appear indoors. For a Train-style look, pair **Rain** with **Wet** to add reflections to exposed surfaces. Rain uses Train's falling rain effect. Drips and splashes depend on the map.
+
+**Weather intensity** defaults to 100%. Nearby weather uses CS2's original emission rate and snowflake size. Rain streaks are brighter than Train's to stay visible with motion blur. Above 100%, the app also brightens rain and enlarges snowflakes. At 0%, only the selected surface effect applies.
+
+**Weather distance** sets the horizontal spawn radius in game units. Near (175) keeps weather close to the camera. Medium (500, the default) and Far (1,000) add particles across a wider area while keeping nearby weather. Wider coverage increases GPU load. These effects follow the camera, so the result can differ from Train's fixed rain volumes.
+
+**Frost** builds up outdoors on weapons and players during the normal warm-up. Increase **Warm-up ticks** if you want more time for it to develop. The default 192 ticks gives three seconds.
+
+These effects require the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and a locally installed standard map. The first use downloads ValveResourceFormat through NuGet. Allow space for a replay copy and two copies of the map. Cinematics writes a uniquely named temporary VPK in CS2's maps folder and removes it after capture. Changing these effects between clips starts a fresh CS2 session. Setting both controls to **Map default** skips this preparation.
+
 ## Rendering and the queue
 
 Close any existing CS2 session before starting a capture. Add your clips to the queue and choose **Start** for one job or **Start queue** for the batch. **Pause after job** lets the current job finish. Use **Clip results** to find individual outputs.
@@ -61,7 +73,7 @@ Open **Interface → Kill feed appearance** to preview team name colours, regula
 
 **Recording** can mute voice chat, radio, and music separately. Radio muting includes round-win announcements. When a following clip needs radio again, cs.cinematics opens a fresh CS2 session.
 
-**Visual** has motion blur, FOV, and depth-of-field presets. Near depth-of-field blur works alongside a blur preset. **Environment** controls fog and sky, cloud, smoke, and X-ray colors in CS2. The skybox gallery has stock materials and in-game previews. Custom packs need compiled `.vmat_c` and `.vtex_c` files built for `materials/skybox/cinematics/PACK_NAME/` and can include a PNG preview. [HLAE sky controls](https://github.com/advancedfx/advancedfx/wiki/Source2%3Amirv_sky) · [HLAE color controls](https://github.com/advancedfx/advancedfx/wiki/Source2%3Amirv_colors)
+**Visual** has motion blur, FOV, and depth-of-field presets. Near depth-of-field blur works alongside a blur preset. **Environment** controls sky, cloud, smoke, and X-ray colors in CS2. The skybox gallery has stock materials and in-game previews. Custom packs need compiled `.vmat_c` and `.vtex_c` files built for `materials/skybox/cinematics/PACK_NAME/` and can include a PNG preview. [HLAE sky controls](https://github.com/advancedfx/advancedfx/wiki/Source2%3Amirv_sky) · [HLAE color controls](https://github.com/advancedfx/advancedfx/wiki/Source2%3Amirv_colors)
 
 ## Cinematic editor
 

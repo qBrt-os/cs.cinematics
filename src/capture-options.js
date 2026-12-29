@@ -58,7 +58,7 @@ const colorOptions = {
 };
 const rgb = color => color.slice(1).match(/../g).map(hex => parseInt(hex, 16)).join(' ');
 const skyboxMaterial = /^materials\/skybox\/[a-z0-9_/-]+\.vmat_c$/;
-const appearanceKeys = [...Object.keys(colorOptions), 'nearDof', 'skybox', 'fogDensity', 'fogColor', 'killfeedStyle'];
+const appearanceKeys = [...Object.keys(colorOptions), 'nearDof', 'skybox', 'surface', 'precipitation', 'weatherIntensity', 'weatherDistance', 'killfeedStyle'];
 const noticeColors = ['t', 'ct', 'background', 'backgroundLocal', 'border'];
 
 function validKillfeedStyle(style) {
@@ -70,12 +70,17 @@ function validKillfeedStyle(style) {
 }
 
 function validAppearance(options) {
-  return validKillfeedStyle(options.killfeedStyle) && Object.keys(colorOptions).concat('fogColor').every(key =>
+  return validKillfeedStyle(options.killfeedStyle) && Object.keys(colorOptions).every(key =>
     options[key] === undefined || (typeof options[key] === 'string' && /^#[0-9a-f]{6}$/i.test(options[key]))) &&
     (options.nearDof === undefined || typeof options.nearDof === 'boolean') &&
+    (options.surface === undefined || ['default', 'wet', 'frost'].includes(options.surface)) &&
+    (options.precipitation === undefined || ['off', 'rain', 'snow'].includes(options.precipitation)) &&
+    (options.weatherIntensity === undefined || (Number.isInteger(options.weatherIntensity) &&
+      options.weatherIntensity >= 0 && options.weatherIntensity <= 200)) &&
+    (options.weatherDistance === undefined || (Number.isInteger(options.weatherDistance) &&
+      options.weatherDistance >= 175 && options.weatherDistance <= 1000)) &&
     (options.skybox === undefined || options.skybox === 'default' ||
-      (typeof options.skybox === 'string' && options.skybox.length <= 240 && skyboxMaterial.test(options.skybox))) &&
-    (options.fogDensity === undefined || (Number.isInteger(options.fogDensity) && options.fogDensity >= 0 && options.fogDensity <= 100));
+      (typeof options.skybox === 'string' && options.skybox.length <= 240 && skyboxMaterial.test(options.skybox)));
 }
 
 function appearanceCommands(appearance) {
@@ -98,12 +103,6 @@ function appearanceCommands(appearance) {
     const alpha = key === 'skyColor' || key.endsWith('XrayColor') ? ' 255' : '';
     commands.push(`${command} ${rgb(appearance[key])}${alpha}`);
     reset.push(`${command} default`);
-  }
-  if (appearance.fogDensity !== undefined && appearance.fogDensity > 0) {
-    commands.push('mirv_cvar_unhide_all', 'mirv_cvar_unlock_sv_cheats', 'fog_override_enable 1',
-      'fog_override_start 0', 'fog_override_end 1800', `fog_override_max_density ${appearance.fogDensity / 100}`,
-      `fog_override_color ${rgb(appearance.fogColor ?? '#a6bac8')} 255`);
-    reset.push('fog_override_enable 0');
   }
   return { commands, reset };
 }

@@ -113,6 +113,10 @@
   input, select, button { font: inherit; border-radius: 8px; min-height: 40px }
   input, select { background: var(--inset); border: 1px solid var(--border); color: var(--ink); padding: 8px 12px; max-width: 100% }
   input:disabled { opacity: .55 }
+  .weather-slider span { display: flex; justify-content: space-between }
+  .weather-slider output { font-variant-numeric: tabular-nums; color: var(--accent) }
+  .weather-slider input[type=range] { width: 100%; padding: 0; margin: 0; accent-color: var(--accent) }
+  .weather-slider:has(input:disabled) { opacity: .6 }
   input:focus-visible, select:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
   input[type=number] { width: 105px }
   button { border: 1px solid transparent; background: var(--accent); color: #101010; padding: 6px 14px; font-weight: 600; cursor: pointer }
@@ -716,6 +720,12 @@
           <label>Depth of field<select id="cineDof"><option value="off">Off</option><option value="soft">Soft</option><option value="universal">Medium</option><option value="strong">Strong</option></select></label>
           <label class="check"><input id="cineNearDof" type="checkbox"> Blur nearby objects</label>
           <label>Skybox<button id="cineSkybox" type="button" class="secondary">Map default</button></label>
+          <label>Surface effect<select id="cineSurface"><option value="default">Map default</option><option value="frost">Frost</option><option value="wet">Wet</option></select></label>
+          <label>Weather<select id="cineWeather"><option value="off">Map default</option><option value="rain">Rain</option><option value="snow">Snow</option></select></label>
+          <label class="weather-slider"><span>Weather intensity<output>100%</output></span>
+            <input id="cineIntensity" aria-label="Weather intensity" type="range" min="0" max="200" step="1" value="100"></label>
+          <label class="weather-slider"><span>Weather distance<output>Medium · 500</output></span>
+            <input id="cineDistance" data-distance aria-label="Weather distance" type="range" min="175" max="1000" step="25" value="500"></label>
           <div class="setting-checks">
             <label class="check"><input type="checkbox" data-cine-effect="xray"> Player X-ray</label>
             <label class="check"><input type="checkbox" data-cine-effect="utilityXray"> Utility X-ray</label>
@@ -1686,6 +1696,10 @@ const clipFields = [
   { area: 'Visual', key: 'fov', label: 'FOV override', min: 1, max: 179, step: 0.1 },
   { area: 'Visual', key: 'cameraPath', label: 'HLAE camera path (.xml)' },
   { area: 'Visual', key: 'hideFlash', label: 'Hide flash effect', checkbox: true },
+  { area: 'Environment', key: 'surface', label: 'Surface effect', values: { default: 'Map default', frost: 'Frost', wet: 'Wet' } },
+  { area: 'Environment', key: 'precipitation', label: 'Weather', values: { off: 'Map default', rain: 'Rain', snow: 'Snow' } },
+  { area: 'Environment', key: 'weatherIntensity', label: 'Weather intensity', slider: 'cineIntensity' },
+  { area: 'Environment', key: 'weatherDistance', label: 'Weather distance', slider: 'cineDistance' },
   { area: 'Environment', key: 'skybox', label: 'Skybox' },
   { area: 'Environment', key: 'skyColor', label: 'Sky color', color: true },
   { area: 'Environment', key: 'cloudColor', label: 'Cloud color', color: true },
@@ -1693,10 +1707,16 @@ const clipFields = [
   { area: 'Environment', key: 'tSmokeColor', label: 'T smoke color', color: true },
   { area: 'Environment', key: 'ctXrayColor', label: 'CT X-ray color', color: true },
   { area: 'Environment', key: 'tXrayColor', label: 'T X-ray color', color: true },
-  { area: 'Environment', key: 'fogDensity', label: 'Fog density (0–100)', min: 0, max: 100, step: 1 },
-  { area: 'Environment', key: 'fogColor', label: 'Fog color', color: true },
   { area: 'Players', key: 'povSteamId', label: 'POV player' },
 ];
+function updateWeatherSlider(input, weather, keep = false) {
+  input.disabled = weather.disabled || weather.value === 'off';
+  const distance = { 175: 'Near · 175', 500: 'Medium · 500', 1000: 'Far · 1000' };
+  const value = input.hasAttribute('data-distance') ? distance[input.value] ?? input.value + ' units' : input.value + '%';
+  input.setAttribute('aria-valuetext', value);
+  input.closest('label').querySelector('output').value = keep ? 'Keep existing' : value;
+}
+
 function sequenceOptions(sequence, bulk = false) {
   const options = document.createElement('div');
   const nav = document.createElement('div');
@@ -1720,7 +1740,7 @@ function sequenceOptions(sequence, bulk = false) {
       for (const child of options.querySelectorAll('.setting-panel')) child.hidden = child !== panel;
     };
     const areaFields = fields.filter(item => item.area === area);
-    let radarSettings;
+    let radarSettings, weather;
     const updateRadarSettings = () => {
       radarSettings.disabled = sequence.hudMode !== 'native' || !nativeHud.available;
       for (const input of radarSettings.querySelectorAll('input')) {
@@ -1744,6 +1764,22 @@ function sequenceOptions(sequence, bulk = false) {
         legend.textContent = 'Native player HUD radar';
         radarSettings.append(legend);
         panel.append(radarSettings);
+      }
+      if (field.slider) {
+        const label = $(field.slider).closest('label').cloneNode(true);
+        label.classList.add('stretch');
+        const slider = label.querySelector('input');
+        slider.removeAttribute('id');
+        slider.value = sequence[key] ?? slider.defaultValue;
+        const update = () => updateWeatherSlider(slider, weather, bulk && !weather.value && sequence[key] === undefined);
+        slider.oninput = () => { sequence[key] = Number(slider.value); update(); };
+        weather.addEventListener('input', () => {
+          if (bulk && weather.value && weather.value !== 'off') sequence[key] = Number(slider.value);
+          update();
+        });
+        update();
+        panel.append(label);
+        continue;
       }
       if (key === 'skybox') {
         const label = document.createElement('label');
@@ -1816,10 +1852,10 @@ function sequenceOptions(sequence, bulk = false) {
       }
       label.append(field.label);
       let input;
-      const visualPreset = key === 'frameSampling' || key === 'depthOfField';
+      const visualPreset = key === 'precipitation' || key === 'frameSampling' || key === 'depthOfField';
       if (values || key === 'povSteamId') {
         input = document.createElement('select');
-        if (bulk || (!visualPreset && key !== 'hudMode')) option(input, '', bulk ? 'Keep existing' : 'Use default');
+        if (bulk || (!visualPreset && key !== 'hudMode' && key !== 'surface')) option(input, '', bulk ? 'Keep existing' : 'Use default');
         if (values) {
           for (const [value, caption] of Object.entries(values)) {
             option(input, value, caption);
@@ -1849,9 +1885,10 @@ function sequenceOptions(sequence, bulk = false) {
         durationInput = input;
         durationInput.disabled = sequence.permanentDeathNotices === true;
       }
-      input.value = sequence[key] ?? (key === 'hudMode' && !bulk ? 'demo' :
+      input.value = sequence[key] ?? (key === 'surface' && !bulk ? 'default' : key === 'hudMode' && !bulk ? 'demo' :
         !bulk && visualPreset ? (key === 'frameSampling' ? '0' : 'off') : '');
       input.setAttribute('aria-label', field.label);
+      if (key === 'precipitation') weather = input;
       input.oninput = () => {
         if (!input.value) delete sequence[key];
         else if (key === 'frameSampling' || input.type === 'number') sequence[key] = Number(input.value);
@@ -2611,7 +2648,7 @@ const textSettings = ['ffmpegArgs', 'launchArgs'];
 const preferenceControls = [...numberSettings, ...toggleSettings.filter(key => key !== 'overlay'), ...choiceSettings, ...textSettings, 'trueView',
   'eventType', 'createType', 'createPov', 'before', 'after', 'combine', 'victimPov',
   'cinematicWidth', 'cinematicHeight', 'cinematicFps', 'cinematicHud', 'cinematicAudio', 'cinematicForce16x9',
-  'cinematicPermanentDeathNotices', 'cinematicHideAssists', 'cinematicMuteMusic',
+  'cineSurface', 'cineWeather', 'cineIntensity', 'cineDistance', 'cinematicPermanentDeathNotices', 'cinematicHideAssists', 'cinematicMuteMusic',
   'cinematicMuteVoiceChat', 'cinematicMuteGameCallouts'];
 const preferenceCookie = 'cinematics_settings=';
 const preferences = {};
@@ -2657,6 +2694,11 @@ for (const id of preferenceControls) {
     savePreferences();
   });
 }
+function refreshWeatherSliders() {
+  for (const id of ['cineIntensity', 'cineDistance']) updateWeatherSlider($(id), $('cineWeather'));
+}
+$('cineIntensity').oninput = $('cineDistance').oninput = $('cineWeather').oninput = refreshWeatherSliders;
+refreshWeatherSliders();
 function updateAspectControl() {
   const frames = $('output').value === 'frames';
   $('force16x9').disabled = $('embedOverlay').disabled = frames;
@@ -3246,6 +3288,8 @@ function refreshCinematic() {
   }
   $('cineNearDof').disabled = sceneLocked || cineScene.depthOfField === 'off';
   $('cinematicAppearance').disabled = cineIsOpen(session);
+  $('cineSurface').disabled = $('cineWeather').disabled = cineIsOpen(session);
+  refreshWeatherSliders();
   $('cinematicForce16x9').disabled = cineIsOpen(session);
   $('cineNoticeOptions').hidden = cineScene.hudMode !== 'notices';
   $('cineNoticeStyle').disabled = cineIsOpen(session);
@@ -3441,6 +3485,8 @@ function startCinematic(previewSkybox) {
   trueView: $('trueView').value === '' ? undefined : Number($('trueView').value), launchArgs: $('launchArgs').value,
   graphicsProfile: $('cinematicGraphicsProfile').value,
   visualPreset: $('cinematicAppearance').value,
+  surface: $('cineSurface').value, precipitation: $('cineWeather').value,
+  weatherIntensity: Number($('cineIntensity').value), weatherDistance: Number($('cineDistance').value),
   players: current.players.map(player => player.steamid).filter(id => /^\d{17}$/.test(id)),
   moments: [...current.deaths, ...current.grenades].map(event => event.tick).slice(0, 10000),
   permanentDeathNotices: $('cinematicPermanentDeathNotices').checked, muteMusic: $('cinematicMuteMusic').checked,
@@ -3457,7 +3503,13 @@ for (const input of cineEffectInputs) {
 }
 $('cineSkybox').onclick = () => openSkyboxes(cineScene.skybox, skybox => updateCinematicScene({ skybox }), true);
 $('cinematicAppearance').onchange = event => {
-  const { depthOfField = 'off', nearDof = false, skybox = 'default' } = cineVisualPresets.get(event.target.value) || {};
+  const { depthOfField = 'off', nearDof = false, skybox = 'default', surface = 'default', precipitation = 'off',
+    weatherIntensity = 100, weatherDistance = 500 } = cineVisualPresets.get(event.target.value) || {};
+  $('cineSurface').value = surface;
+  $('cineWeather').value = precipitation;
+  $('cineIntensity').value = weatherIntensity;
+  $('cineDistance').value = weatherDistance;
+  refreshWeatherSliders();
   updateCinematicScene({ depthOfField, nearDof, skybox });
 };
 $('cinematicPov').onchange = () => { renderCinematicMoments(); refreshCinematic(); };

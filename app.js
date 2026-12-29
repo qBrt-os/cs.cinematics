@@ -673,6 +673,8 @@ async function request(req, res) {
       if (visualPreset && (!look || !validAppearance(look))) throw new Error('Saved visuals are unavailable.');
       const { povSteamId, permanentDeathNotices, hideAssists, muteMusic, muteVoiceChat, muteGameCallouts, killfeedPlayerIds } = input;
       const clip = { povSteamId, permanentDeathNotices, hideAssists, muteMusic, muteVoiceChat, muteGameCallouts, killfeedPlayerIds,
+        surface: input.surface, precipitation: input.precipitation, weatherIntensity: input.weatherIntensity,
+        weatherDistance: input.weatherDistance,
         killfeedStyle: input.killfeedStyle };
       if (!validClipOptions(clip)) throw new Error('Invalid Cinematic capture options.');
       const video = graphicsVideo(settings.graphicsProfile);

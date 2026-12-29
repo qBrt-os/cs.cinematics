@@ -9,6 +9,7 @@ const { ffmpegOptions, cs2LaunchOptions, appearanceCommands } = require('./captu
 const inputOverlay = require('../public/input-overlay');
 const { activeToolPaths } = require('./app-settings');
 const { videoFile, validGraphicsVideo } = require('./graphics-config');
+const { prepareWeather, weatherKey, weatherEffect } = require('./weather');
 
 const { ffmpegPath: ffmpeg, hlaePath: hlae, cs2Path: cs2 } = activeToolPaths;
 const localHlae = path.join(__dirname, '..', '.tools', 'hlae-2.194.0', 'HLAE.exe');
@@ -298,6 +299,15 @@ async function configureGraphicsSession(video, folder, signal, onRunning) {
 }
 
 async function cinematicSession(demo, settings, folder, signal, onRunning) {
+  const ticks = weatherEffect(settings) === 'off' ? [] :
+    [8, ...parseEvents(demo, ['round_start'], [], []).map(event => event.tick + 4)
+      .filter(tick => tick < settings.durationTicks)];
+  const weather = await prepareWeather(demo, cs2, folder, settings, signal, run, ticks);
+  try { await openCinematic(weather.demo, settings, folder, signal, onRunning); }
+  finally { await weather.cleanup?.(); }
+}
+
+async function openCinematic(demo, settings, folder, signal, onRunning) {
   const launcher = hlae;
   for (const file of [cs2, launcher, source2Hook(launcher), ffmpeg]) {
     if (!(await fs.stat(file).catch(() => null))?.isFile()) throw new Error(`Missing capture tool: ${file}`);
@@ -423,7 +433,8 @@ function captureSessions(attempts, warmup, finalRoundTick = Infinity) {
     const previous = attempts[index - 1]?.sequence;
     const carryFeed = filter !== undefined && filter === previousFilter && previous.round === sequence.round;
     // Rewinding CS2 doesn't clear the match lineup or restore removed sound events.
-    if (previous && (previous.endTick >= finalRoundTick || (previous.muteGameCallouts && !sequence.muteGameCallouts))) {
+    if (previous && (weatherKey(previous) !== weatherKey(sequence) ||
+        previous.endTick >= finalRoundTick || (previous.muteGameCallouts && !sequence.muteGameCallouts))) {
       sessions.push({ first, end: index, initialFeedTick });
       first = index;
       initialFeedTick = carryFeed ? feedTick : undefined;
@@ -459,11 +470,12 @@ async function* renderClips(demo, attempts, settings, folder, signal, progress) 
   }
   if (!frames) await configureHlaeFfmpeg(launcher);
   const permanent = attempts.some(({ sequence }) => sequence.permanentDeathNotices);
-  const events = permanent || attempts.length > 1 ? parseEvents(demo, ['round_start', 'round_end'], [], []) : [];
+  const particles = attempts.some(({ sequence }) => weatherEffect(sequence) !== 'off');
+  const events = permanent || particles || attempts.length > 1 ? parseEvents(demo, ['round_start', 'round_end'], [], []) : [];
+  const starts = events.filter(event => event.event_name === 'round_start').map(event => event.tick);
   const finalRoundTick = events.findLast(event => event.event_name === 'round_end' && event.winner)?.tick;
   if (permanent) {
     // Manual and retimed clips may have no round label or a stale one.
-    const starts = events.filter(event => event.event_name === 'round_start').map(event => event.tick);
     attempts = attempts.map(attempt => {
       const { sequence } = attempt;
       const round = starts.findLast(tick => tick <= sequence.startTick) ?? sequence.round;
@@ -474,10 +486,21 @@ async function* renderClips(demo, attempts, settings, folder, signal, progress) 
   const sessions = captureSessions(attempts, settings.warmup ?? 192, finalRoundTick);
   for (const { first, end, initialFeedTick } of sessions) {
     const sessionFolder = sessions.length === 1 ? folder : path.join(folder, `session-${first + 1}`);
-    for await (const result of renderClipSession(demo, attempts.slice(first, end), settings, sessionFolder, signal,
-      (index, message) => progress(first + index, message), launcher, initialFeedTick)) {
-      yield { ...result, index: first + result.index };
-    }
+    const options = attempts[first].sequence;
+    if (weatherKey(options) !== 'default') progress(first, 'Preparing weather effects');
+    const clips = attempts.slice(first, end);
+    const ticks = clips.flatMap(({ sequence }) => {
+      const start = Math.max(1, sequence.startTick - (settings.warmup ?? 192));
+      return [start, ...starts.filter(tick => tick > start && tick < sequence.endTick)]
+        .map(tick => Math.min(sequence.endTick - 1, tick + 4));
+    });
+    const weather = await prepareWeather(demo, cs2, folder, options, signal, run, ticks);
+    try {
+      for await (const result of renderClipSession(weather.demo, clips, settings, sessionFolder, signal,
+        (index, message) => progress(first + index, message), launcher, initialFeedTick)) {
+        yield { ...result, index: first + result.index };
+      }
+    } finally { await weather.cleanup?.(); }
   }
 }
 
@@ -554,7 +577,8 @@ async function* renderClipSession(demo, attempts, settings, folder, signal, prog
       return { startTick: sequence.startTick, endTick: sequence.endTick, steamId: sequence.povSteamId,
         round: sequence.round, resets: sequence.resets,
         killfeedStyle: sequence.killfeedStyle,
-        nativeHud: sequence.hudMode === 'native', permanentDeathNotices: sequence.permanentDeathNotices,
+        nativeHud: sequence.hudMode === 'native',
+        permanentDeathNotices: sequence.permanentDeathNotices,
         deathNoticeLifetime: deathNoticeLifetime(sequence), radarCommands: radarCommands(sequence),
         killfeedCommands: killfeedCommands(sequence.killfeedPlayerIds, sequence.hideAssists),
         spectatorEffects: { xray: sequence.xray, utilityXray: sequence.utilityXray, utilityTrails: sequence.utilityTrails },

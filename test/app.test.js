@@ -244,7 +244,7 @@ test('kill feed appearance accepts only colours and switches, with a reset for e
 
 test('appearance settings produce scoped game commands', () => {
   const options = { skybox: 'materials/skybox/sky_de_mirage.vmat_c', skyColor: '#112233',
-    ctSmokeColor: '#44ff66', tXrayColor: '#445566', nearDof: true, fogDensity: 40 };
+    ctSmokeColor: '#44ff66', tXrayColor: '#445566', nearDof: true };
   assert(validAppearance(options));
   assert(!validAppearance({ skybox: 'materials/skybox/../escape.vmat_c' }));
   const visual = appearanceCommands(options);
@@ -252,7 +252,6 @@ test('appearance settings produce scoped game commands', () => {
   assert(visual.commands.includes('mirv_colors smokes ct 68 255 102'));
   assert(visual.commands.includes('mirv_colors glow t 68 85 102 255'));
   assert(visual.reset.includes('mirv_sky material default'));
-  assert(visual.reset.includes('fog_override_enable 0'));
   assert(depthOfFieldCommands('soft', true).includes('r_dof_override_near_crisp 42'));
 });
 
@@ -559,6 +558,14 @@ test('records two clips in one playback, waiting for closure before seeking back
   assert.equal(commands.filter(cmd => cmd === 'mirv_streams record start').length, 2);
   assert.equal(commands.filter(cmd => cmd === 'mirv_pov_mod 1').length, 1);
   assert.equal(commands.filter(cmd => cmd === 'quit').length, 1);
+});
+
+test('weather particles seek early and respect the configured warm-up', () => {
+  const clip = { startTick: 1600, endTick: 1664, killfeedCommands: [], commands: [] };
+  const { commands, frame } = captureHarness({ warmup: 64, commands: [], hidePlaybackHud: [], clips: [clip] });
+  frame(65);
+  assert.equal(commands.at(-1), 'demo_gototick 1536');
+  assert(!commands.includes('demo_pause'));
 });
 
 test('adds native HUD preroll for each actual seek and leaves continuous playback alone', () => {

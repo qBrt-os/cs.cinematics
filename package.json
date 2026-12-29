@@ -10,6 +10,7 @@
   "dependencies": {
     "@laihoe/demoparser2": "0.42.3",
     "csgo-protobuf": "4.1.19",
+    "snappyjs": "0.7.0",
     "unbzip2-stream": "1.4.3",
     "ws": "8.23.0"
   }
